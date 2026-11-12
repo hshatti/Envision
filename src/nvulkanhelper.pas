@@ -233,7 +233,9 @@ type
     pipeline           : VkPipeline;
     pipelineLayout     : VkPipelineLayout;
     descPool           : VkDescriptorPool;
-    descSet            : VkDescriptorSet;
+    //descSet            : VkDescriptorSet;
+    descSet            : TArray<VkDescriptorSet>;
+    descSetIndex       : longint;
     descSetLayout      : VkDescriptorSetLayout;
     constantRange      : VkPushConstantRange;
     procedure free();
@@ -249,6 +251,7 @@ type
   const
     VULKAN_ARGS_MAX_BUFFERS_COUNT = $20;
     VULKAN_ARGS_MAX_CONSTANTS_COUNT = $20;
+    VULKAN_DESC_SETS_PER_PIPELINE = $40;
 
   type
     TKernelHandle = type longint;
@@ -339,6 +342,7 @@ type
     procedure preparePipeline(const Op: TKernelHandle; const shader: VkShaderModule; const localThreads:TWorkloadSizes); overload;
     procedure preparePipeline(const Op: TKernelHandle; const shader : VkShaderModule ); overload;
     procedure dispatchPipeline(const Op: TkernelHandle; const args: TVulkanArgs; const x:longword; const y:longword = 1; const z:longword =1);
+    procedure dispatchBarrier();
     procedure beginCommadBuffer;
     procedure endCommandBuffer;
     procedure finish;
@@ -591,9 +595,9 @@ procedure TVulkanPipeline.free();
 begin
   if not assigned(shader) then exit;
   vkDestroyDescriptorSetLayout(device, descSetLayout, nil);
-  vkFreeDescriptorSets(device, descPool, 1, @descSet);
+  //vkFreeDescriptorSets(device, descPool, 1, @descSet);
   vkDestroyDescriptorPool(device, descPool, nil);
-
+  setLength(descSet, 0);
   vkDestroyPipelineLayout(device, pipelineLayout, nil);
   vkDestroyPipeline(device, pipeline, nil);
   vkDestroyShaderModule(device, shader, nil);
@@ -1252,21 +1256,23 @@ begin
     SAFE_CALL(vkCreateComputePipelines(device, nil, 1, @pComputeInfo, nil, @vulkanPipelines[Op].pipeline));
 
     descPoolSize.&type := VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-    descPoolSize.descriptorCount := VULKAN_ARGS_MAX_BUFFERS_COUNT;
+    descPoolSize.descriptorCount := VULKAN_DESC_SETS_PER_PIPELINE*VULKAN_ARGS_MAX_BUFFERS_COUNT;
 
     descPoolInfo := default(VkDescriptorPoolCreateInfo);
     descPoolInfo.sType := VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    descPoolInfo.maxSets := 1;
+    descPoolInfo.maxSets := VULKAN_DESC_SETS_PER_PIPELINE;
     descPoolInfo.poolSizeCount := 1;
     descPoolInfo.pPoolSizes := @descPoolSize;
     SAFE_CALL(vkCreateDescriptorPool(device, @descPoolInfo, nil, @vulkanPipelines[Op].descPool));
-
+    setLength(vulkanPipelines[Op].descSet, VULKAN_DESC_SETS_PER_PIPELINE);
     AllocInfo := default(VkDescriptorSetAllocateInfo);
     AllocInfo.sType := VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
     AllocInfo.descriptorPool := vulkanPipelines[Op].descPool;
-    AllocInfo.descriptorSetCount := 1;
     AllocInfo.pSetLayouts := @vulkanPipelines[Op].descSetLayout;
-    SAFE_CALL(vkAllocateDescriptorSets(device, @AllocInfo, @vulkanPipelines[Op].descSet));
+    for i:= 0 to high(vulkanPipelines[Op].descSet) do begin
+      AllocInfo.descriptorSetCount := 1;
+      SAFE_CALL(vkAllocateDescriptorSets(device, @AllocInfo, @vulkanPipelines[Op].descSet[i]));
+    end;
 end;
 
 procedure TVulkanCompute.preparePipeline(const Op: TKernelHandle;
@@ -1285,12 +1291,13 @@ type
 var
   bufInfo : TVulkanDescBufferInfo;
   writes : TVukanDescWrites;
-  i, j, k, off:longint;
+  i, j, k, off, dsIdx:longint;
   pl : TVulkanPipeline;
   constArgs : TVulkanConstants;
 begin
   //if not Ops.TryGetValue(Op, pl) then exit;
   j :=0; k := 0;
+  dsIdx := vulkanPipelines[Op].descSetIndex mod VULKAN_DESC_SETS_PER_PIPELINE;
   writes := default(TVukanDescWrites);
   for i:=0 to high(args) do begin
     case args[i].argType of
@@ -1301,7 +1308,7 @@ begin
 
 
         writes[j].sType := VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        writes[j].dstSet := vulkanPipelines[Op].descSet;
+        writes[j].dstSet := vulkanPipelines[Op].descSet[dsIdx];
         writes[j].dstBinding:= j;
         writes[j].descriptorCount := 1;
         writes[j].descriptorType := VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
@@ -1324,18 +1331,43 @@ begin
   end;
   vkCmdBindPipeline(cmd.Buffers[0], VK_PIPELINE_BIND_POINT_COMPUTE, vulkanPipelines[Op].pipeline);
   vkUpdateDescriptorSets(device, j, @writes[0], 0, nil);
-  vkCmdBindDescriptorSets(cmd.Buffers[0], VK_PIPELINE_BIND_POINT_COMPUTE, vulkanPipelines[Op].pipelineLayout, 0, 1, @vulkanPipelines[Op].descSet, 0, nil);
+  //vkCmdBindDescriptorSets(cmd.Buffers[0], VK_PIPELINE_BIND_POINT_COMPUTE, vulkanPipelines[Op].pipelineLayout, 0, 1, @vulkanPipelines[Op].descSet, 0, nil);
+  vkCmdBindDescriptorSets(cmd.Buffers[0], VK_PIPELINE_BIND_POINT_COMPUTE, vulkanPipelines[Op].pipelineLayout, 0, 1, @vulkanPipelines[Op].descSet[dsIdx], 0, nil);
+  vulkanPipelines[Op].descSetIndex := (vulkanPipelines[Op].descSetIndex + 1) mod VULKAN_DESC_SETS_PER_PIPELINE;
   vkCmdPushConstants(cmd.Buffers[0], vulkanPipelines[Op].pipelineLayout, longword(VK_SHADER_STAGE_COMPUTE_BIT), 0, k*sizeOf(longint), @constArgs[0] );
   vkCmdDispatch(cmd.Buffers[0], x, y, z);
+  //dispatchBarrier();
+end;
+
+procedure TVulkanCompute.dispatchBarrier;
+var
+  mb : VkMemoryBarrier;
+begin
+  mb := default(VkMemoryBarrier);
+  mb.sType         := VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+  mb.srcAccessMask := longword(VK_ACCESS_SHADER_WRITE_BIT);
+  mb.dstAccessMask := longword(VK_ACCESS_SHADER_READ_BIT) or longword(VK_ACCESS_SHADER_WRITE_BIT)
+                      or longword(VK_ACCESS_MEMORY_READ_BIT) or longword(VK_ACCESS_MEMORY_WRITE_BIT);
+  vkCmdPipelineBarrier(
+    cmd.Buffers[0],
+    longword(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT),
+    longword(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT) or longword(VK_PIPELINE_STAGE_TRANSFER_BIT),
+    0,
+    1, @mb,
+    0, nil,
+    0, nil);
 end;
 
 procedure TVulkanCompute.beginCommadBuffer;
 var info : VkCommandBufferBeginInfo;
+  i:longint;
 begin
   if CommandBufferStarted then exit;
   info := default(VkCommandBufferBeginInfo);
   info.sType:=VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
   SAFE_CALL(vkBeginCommandBuffer(cmd.Buffers[0], @info));
+  for i := 0 to high(vulkanPipelines) do
+    vulkanPipelines[i].descSetIndex := 0;
   CommandBufferStarted := true
 end;
 
@@ -1358,7 +1390,7 @@ begin
   SAFE_CALL(vkResetFences(device, 1, @cmd.Fences[0]));
   SAFE_CALL(vkQueueSubmit(queue, 1, @submitInfo, cmd.Fences[0]));
   SAFE_CALL(vkWaitForFences(device, 1, @cmd.Fences[0], VK_TRUE, uInt64.MaxValue));
-
+  //SAFE_CALL(vkResetDescriptorPool(device, vulkanPipelines[0].descPool, 0));
   //SAFE_CALL(vkQueueSubmit(queue, 1, @submitInfo, nil));
   //SAFE_CALL(vkQueueWaitIdle(queue));
   //SAFE_CALL(vkDeviceWaitIdle(device));

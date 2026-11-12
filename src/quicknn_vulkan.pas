@@ -44,7 +44,12 @@ type
       , vkopForward_bias
       , vkopMean
       , vkopVariance
+      , vkopMean_Var
+      , vkopRMS
+      , vkopNormalize
+      , vkopRMSNorm
       , vkopSoftmax
+      , vkopTanh
       , vkopUpsample
       , vkopNorm
       , vkopScale
@@ -115,10 +120,12 @@ type
     procedure QNNConv2d( const dst, src, weights, bias:TVulkanMemory;
                     const in_ch, out_ch, H, W, kH, kW, stride, padding:longint; const batch:longint =1);
 
+    procedure QNNMeansVars(const src, means, vars: TVulkanMemory; const rows, dim: integer; const isPopulation:boolean = true);
     procedure QNNNorm(const N:longint; const dst, src:TVulkanMemory; const weights:TVulkanMemory; const stride:longint = 1);      overload;
+    procedure QNNNormRows(const dst, src, weights: TVulkanMemory; const rows, dim: integer; const isPopulation:boolean = true);
 
     procedure QNNRMSNorm(const N:longint; const dst, src:TVulkanMemory; const weights:TVulkanMemory; const stride:longint = 1);   overload;
-    procedure QNNRMSNormRows(const dst, src, weight:TVulkanMemory; const rows, dim: integer); overload;
+    procedure QNNRMSNormRows(const dst, src, weights:TVulkanMemory; const rows, dim: integer); overload;
     procedure QNNTanh(const dst:TVulkanMemory; const N:longint);
 
     procedure QNNQKRMSNorm(const Q, K, QWeights, KWeights:TVulkanMemory; const seq, heads, headDim:longint); overload;
@@ -375,7 +382,7 @@ begin
 
 end;
 
-const LOCAL_WG_SIZE =$100;
+const LOCAL_WG_SIZE =$200;
 
 procedure TQNNVulkan.QNNAdd(const dst, a, b: TVulkanMemory; const N: integer);
 const op = vkopAdd;
@@ -703,7 +710,7 @@ const
   WORKGROUP_SIZE_X = 16;
   WORKGROUP_SIZE_Y = 16;
 var
-  N, size_h, padding_h, col_h, padding_w, size_w, col_w, ceiled_w, ceiled_h:SizeInt;
+  N, size_h, padding_h, col_h, padding_w, size_w, col_w, ceiled_w, ceiled_h:longint;
 begin
   if (high(vulkanPipelines)<ord(op)) or not assigned(vulkanPipelines[ord(op)].pipeline) then
     preparePipeline(op);
@@ -724,7 +731,7 @@ begin
     col_w       := 1;
   ceiled_w    := Ceil(col_w, WORKGROUP_SIZE_X);
   ceiled_h    := Ceil(col_h, WORKGROUP_SIZE_Y);
-
+  //N           := col_h * aChannels;
   N := ceiled_h * aChannels;
 
   dispatchPipeline(op,
@@ -803,40 +810,91 @@ begin
       col_row := 0;
       if KH*KW=1 then // if pointwise conv
         col := in_b // [in_ch, kH, kW, tile_rows, outW])
-      else
+      else begin
         QNNIm2Col(in_ch, H, W, KH, KW, padding, padding, stride, stride, 1, 1, in_b, col);
+      end;
       K := in_ch * kH * kW;
       out_tile := out_b+tile_start * outW;
       gemm(false, false, out_ch, tile_pixels, K, 1.0, weights, K, col, tile_pixels, 0.0, out_tile, outH * outW);
       inc(tile_start, tile_rows)
     end;
-    if assigned(bias.buffer) then
+    if assigned(bias.buffer) then begin
       QNNForwardBias(out_b, bias, out_ch*outSpatial, outSpatial);
+    end;
   end;
+  //if assigned(col.buffer) then freeMemory(col);
+end;
+
+procedure TQNNVulkan.QNNMeansVars(const src, means, vars: TVulkanMemory;
+  const rows, dim: integer; const isPopulation: boolean);
+const
+  op = vkopMean_Var;
+  batch = 1;
+begin
+
+  if (high(vulkanPipelines)<ord(op)) or not assigned(vulkanPipelines[ord(op)].pipeline) then
+    preparePipeline(op);
+
+  if not CommandBufferStarted then beginCommadBuffer;
+
+  dispatchPipeline(op, [src, means, vars, rows, dim, batch, longint(isPopulation), src.offset, means.offset], rows)
 
 end;
 
 procedure TQNNVulkan.QNNNorm(const N: longint; const dst, src: TVulkanMemory;
   const weights: TVulkanMemory; const stride: longint);
 begin
+  assert(false, 'TQNNVulkan.QNNNorm is Not Implemented, use QNNNormRows instead');
+end;
+
+procedure TQNNVulkan.QNNNormRows(const dst, src, weights: TVulkanMemory;
+  const rows, dim: integer; const isPopulation: boolean);
+const
+  op = vkOpNormalize;
+  batch = 1;
+begin
+
+  if (high(vulkanPipelines)<ord(op)) or not assigned(vulkanPipelines[ord(op)].pipeline) then
+    preparePipeline(op);
+
+  if not CommandBufferStarted then beginCommadBuffer;
+
+  dispatchPipeline(op, [src, dst, weights, rows, dim, batch, longint(isPopulation), longint(weights.size>0), src.offset, dst.offset], rows)
 
 end;
 
 procedure TQNNVulkan.QNNRMSNorm(const N: longint; const dst, src: TVulkanMemory;
   const weights: TVulkanMemory; const stride: longint);
 begin
-
+  assert(false, 'TQNNVulkan.QNNRMSNorm is Not Implemented, use QNNRMSNormRows instead');
 end;
 
-procedure TQNNVulkan.QNNRMSNormRows(const dst, src, weight: TVulkanMemory;
+procedure TQNNVulkan.QNNRMSNormRows(const dst, src, weights: TVulkanMemory;
   const rows, dim: integer);
+const
+  op = vkOpRMSNorm;
+  batch = 1;
 begin
 
+  if (high(vulkanPipelines)<ord(op)) or not assigned(vulkanPipelines[ord(op)].pipeline) then
+    preparePipeline(op);
+
+  if not CommandBufferStarted then beginCommadBuffer;
+
+  dispatchPipeline(op, [src, dst, weights, rows, dim, batch, longint(weights.size>0), src.offset, dst.offset], rows)
 end;
 
 procedure TQNNVulkan.QNNTanh(const dst: TVulkanMemory; const N: longint);
+const
+  op = vkopTanh;
 begin
 
+  if (high(vulkanPipelines)<ord(op)) or not assigned(vulkanPipelines[ord(op)].pipeline) then
+    preparePipeline(op);
+
+  if not CommandBufferStarted then beginCommadBuffer;
+
+  dispatchPipeline(op, [dst, dst, N, dst.offset, 1, dst.offset, 1], CEIL_DIV(N, LOCAL_WG_SIZE))
 end;
 
 procedure TQNNVulkan.QNNQKRMSNorm(const Q, K, QWeights, KWeights: TVulkanMemory;
@@ -1185,12 +1243,13 @@ var
 
 procedure testGemm();
 const
-  M : longint = $1000;
-  N : longint = $1000;
-  K : longint = $1000;
-  lda = $1000;
-  ldb = $1000;
-  ldc = $1000;
+
+  M = $1000;
+  N = $1000;
+  K = $1000;
+  lda = K;
+  ldb = N;
+  ldc = N;
   //WORKGROUP_SIZE_X = 128;
   //WORKGROUP_SIZE_Y = 1;
   //WORKGROUP_SIZE_Z = 1;
@@ -1203,14 +1262,14 @@ var
   ss : uint64; f:single;
 begin
   A := array_rand(M*lda, -10, 10);//[1,2,3,4,5,6,7,8,9];
-  B := array_rand(ldb*N, -10, 10);
-  C := array_rand(ldb*N, -10, 10);
+  B := array_rand(K*ldb, -10, 10);
+  C := array_rand(M*ldc, -10, 10);
   res := copy(C);
   AA := vk.createStorageMemory(length(A)*sizeof(nfloat));
   vk.pushToDevice(A, AA);
   BB := vk.createStorageMemory(length(B)*sizeof(nfloat));
   vk.pushToDevice(B, BB);
-  CC := vk.createStagingMemory(M*ldc*sizeof(nfloat));
+  CC := vk.createStorageMemory(M*ldc*sizeof(nfloat));
   vk.pushToDevice(C, CC);
   vk.preparePipeline(vkopGemm_nn_WarpTiling);
   ss := clock();
@@ -1230,9 +1289,9 @@ begin
   vk.pullFromDevice(pointer(C), CC);
   setLength(A, 0); setlength(B, 0);
   writeln('MAX ABS DIFF : ', array_max_abs_diff(length(res), pointer(C), pointer(res)):0:3);
-  //array_print(C);
+  array_stat(C);
   //writeln('');
-  //array_print(res);
+  array_stat(res);
   vk.freeMemory(AA);
   vk.freeMemory(BB);
   vk.freeMemory(CC);
@@ -1295,7 +1354,7 @@ begin
   writeln('CPU : ', (clock() - ss)/CLOCKS_PER_SEC:1:3,'s');
 
   AA := vk.createStorageMemory(length(A)*sizeof(single));
-  BB := vk.createStagingMemory(length(B)*sizeof(single));
+  BB := vk.createStorageMemory(length(B)*sizeof(single));
   vk.pushToDevice(A, AA);
   ss := clock();
   vk.QNNIm2Col(inCH, inH, inW, kH, kW, PADDING, PADDING, STRIDE, STRIDE, DILATION, DILATION, AA, BB);
@@ -1303,6 +1362,8 @@ begin
   writeln('VULKAN : ', (clock() - ss)/CLOCKS_PER_SEC:1:3,'s');
   setLength(res, length(B));
   vk.pullFromDevice(Res, BB);
+  vk.freeMemory(AA);
+  vk.freeMemory(BB);
 
   writeln('MAX ABS DIFF : ', array_max_abs_diff(B, res):0:3);
 
@@ -1312,17 +1373,212 @@ begin
 
 end;
 
+procedure testConv2D();
+const
+  kH = 5; kW = 5;
+  inCH = 40; inH = $200; inW = $200;
+  outCH = 80;
+  STRIDE = 1; PADDING = KH div 2; BATCH = 1;
+var
+  src, weights, bias, dst, res : TArray<nfloat>;
+  AA, WW, BB, DD : TVulkanMemory;
+  outH, outW, outSpatial : longint;
+  ss : clock_t;
+begin
+  outH := (inH + 2 * PADDING - kH) div STRIDE + 1;
+  outW := (inW + 2 * PADDING - kW) div STRIDE + 1;
+  outSpatial := outH * outW;
+
+  src     := array_rand(inCH * inH * inW, -10, 10);
+  weights := array_rand(outCH * inCH * kH * kW, -1, 1);
+  bias    := array_rand(outCH, -10, 10);
+  setLength(dst, outCH * outSpatial);
+  setLength(res, outCH * outSpatial);
+
+  ss := clock();
+  TQNNSingleOPS.QNNConv2d(pointer(res), pointer(src), pointer(weights), pointer(bias),
+    inCH, outCH, inH, inW, kH, kW, STRIDE, PADDING, BATCH);
+  writeln('CPU : ', (clock() - ss) / CLOCKS_PER_SEC:1:3, 's');
+
+  AA := vk.createStorageMemory(length(src) * sizeof(nfloat));
+  vk.pushToDevice(src, AA);
+  WW := vk.createStorageMemory(length(weights) * sizeof(nfloat));
+  vk.pushToDevice(weights, WW);
+  BB := vk.createStorageMemory(length(bias) * sizeof(nfloat));
+  vk.pushToDevice(bias, BB);
+
+  DD := vk.createStorageMemory(length(dst) * sizeof(nfloat));
+  // original line was:
+  // DD := vk.createStagingMemory(length(dst) * sizeof(nfloat));
+  //vk.pushToDevice(dst, DD);   // BETA=0.0, so dst need not be initialized
+
+  ss := clock();
+  vk.QNNConv2d(DD, AA, WW, BB, inCH, outCH, inH, inW, kH, kW, STRIDE, PADDING, BATCH);
+  vk.finish;
+  writeln('VULKAN : ', (clock() - ss) / CLOCKS_PER_SEC:1:3, 's');
+
+  vk.pullFromDevice(pointer(dst), DD);
+
+  writeln('MAX ABS DIFF : ', array_max_abs_diff(dst, res):0:3);
+  array_stat(dst);
+  array_stat(res);
+
+  vk.freeMemory(AA);
+  vk.freeMemory(WW);
+  vk.freeMemory(BB);
+  vk.freeMemory(DD);
+end;
+
+procedure testNormalize();
+const
+  N = $800000;
+  dim = $100;
+var
+  A, B, C, res : TArray<nfloat>;
+  AA,BB, CC: TVulkanMemory;
+  ss: UInt64;
+begin
+  A := array_rand(N, -10, 10);
+  B := array_rand(dim, -10, 10);
+  setLength(C, N);
+
+  AA := vk.createStorageMemory(N*SizeOf(single));
+  BB := vk.createStorageMemory(dim*SizeOf(single));
+  CC := vk.createStorageMemory(N*SizeOf(single));
+
+  ss := clock();
+  TQNNSingleOPS.QNNNormRows(pointer(C), Pointer(A), pointer(B), N div dim, dim);
+  writeln('CPU : ', (clock() - ss)/CLOCKS_PER_SEC:1:3,'s');
+  array_stat(C);
+  vk.pushToDevice(A, AA);
+  if assigned(B) then vk.pushToDevice(B, BB);
+  ss := clock();
+  vk.QNNNormRows(CC, AA, BB, N div dim, dim);
+  vk.finish();
+  writeln('VULKAN : ', (clock() - ss)/CLOCKS_PER_SEC:1:3,'s');
+  setLength(res, N);
+  vk.pullFromDevice(res, CC);
+  array_stat(res);
+  //setLength(A, 0); setlength(B, 0);
+  writeln('MAX ABS DIFF : ', array_max_abs_diff(N, pointer(res), pointer(C)):0:3);
+
+  vk.freeMemory(AA);
+  vk.freeMemory(BB);
+  vk.freeMemory(CC);
+
+end;
+
+procedure testRMSNormalize();
+const
+  N = $800000;
+  dim = $100;
+var
+  A, B, C, res : TArray<nfloat>;
+  AA,BB, CC: TVulkanMemory;
+  ss: UInt64;
+begin
+  A := array_rand(N, -10, 10);
+  B := array_rand(dim, -10, 10);
+  setLength(C, N);
+
+  AA := vk.createStorageMemory(N*SizeOf(single));
+  BB := vk.createStorageMemory(dim*SizeOf(single));
+  CC := vk.createStorageMemory(N*SizeOf(single));
+
+  ss := clock();
+  TQNNSingleOPS.QNNRMSNormRows(pointer(C), Pointer(A), pointer(B), N div dim, dim);
+  writeln('CPU : ', (clock() - ss)/CLOCKS_PER_SEC:1:3,'s');
+  array_stat(C);
+  vk.pushToDevice(A, AA);
+  if assigned(B) then vk.pushToDevice(B, BB);
+  ss := clock();
+  vk.QNNRMSNormRows(CC, AA, BB, N div dim, dim);
+  vk.finish();
+  writeln('VULKAN : ', (clock() - ss)/CLOCKS_PER_SEC:1:3,'s');
+  setLength(res, N);
+  vk.pullFromDevice(res, CC);
+  array_stat(res);
+  //setLength(A, 0); setlength(B, 0);
+  writeln('MAX ABS DIFF : ', array_max_abs_diff(N, pointer(res), pointer(C)):0:3);
+
+  vk.freeMemory(AA);
+  vk.freeMemory(BB);
+  vk.freeMemory(CC);
+
+end;
+
+procedure testMeansVars();
+const
+  N = $800000;
+  dim = $100;
+var
+  src, means, vars, means2, vars2 : TArray<nfloat>;
+  srcVK, meansVK, varsVK: TVulkanMemory;
+  ss: UInt64;
+begin
+  src := array_rand(N, -10, 10);
+  setLength(means, N div dim);
+  setLength(vars, N div dim);
+
+  srcVK := vk.createStorageMemory(N*SizeOf(single));
+  meansVK := vk.createStorageMemory((N div dim)*SizeOf(single));
+  varsVK := vk.createStorageMemory((N div dim)*SizeOf(single));
+
+  ss := clock();
+  TQNNSingleOPS.QNNMeansVars(pointer(src), Pointer(means), pointer(vars), N div dim, dim);
+  writeln('CPU : ', (clock() - ss)/CLOCKS_PER_SEC:1:3,'s');
+  array_stat(means);
+  array_stat(vars);
+  vk.pushToDevice(src, srcVK);
+
+  ss := clock();
+  vk.QNNMeansVars(srcVK, meansVK, varsVK, N div dim, dim);
+  vk.finish();
+  writeln('VULKAN : ', (clock() - ss)/CLOCKS_PER_SEC:1:3,'s');
+  setLength(means2, N div dim);
+  setLength(vars2, N div dim);
+  vk.pullFromDevice(means2, meansVK);
+  vk.pullFromDevice(vars2, varsVK);
+  array_stat(means2);
+  array_stat(vars2);
+
+  writeln('[Means] MAX ABS DIFF : ', array_max_abs_diff(N div dim, pointer(means2), pointer(means)):0:3);
+  writeln('[Vars ] MAX ABS DIFF : ', array_max_abs_diff(N div dim, pointer(vars2), pointer(vars)):0:3);
+
+  vk.freeMemory(srcVK);
+  vk.freeMemory(meansVK);
+  vk.freeMemory(varsVK);
+
+end;
+
+
 initialization
   vk := TQNNVulkan.Create(1);
-  //writeln(vk.VulkanDevice.deviceProperties.properties.deviceName);
-  //vk.CheckExtention('');
-
+  if IsConsole then
+    writeln(vk.VulkanDevice.deviceProperties.properties.deviceName);
+  ////vk.CheckExtention('');
+  //
+  //writeln(sLineBreak, 'GEMM');
   //testGemm();
-
-  //testElementWise();
-
+  //
+  ////writeln(sLineBreak, 'ADD');
+  ////testElementWise();
+  //
+  //writeln(sLineBreak, 'IM2COL');
   //testIM2col();
-
+  //
+  //writeln(sLineBreak, 'Conv2D');
+  //testConv2D();
+  //
+  //writeln(sLineBreak, 'normalize');
+  //testNormalize();
+  //
+  //writeln(sLineBreak, 'RMSNorm');
+  //testRMSNormalize();
+  //
+  //writeln(sLineBreak, 'means_vars');
+  //testMeansVars();
+  //
   //readln;
 
 

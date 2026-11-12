@@ -1,3 +1,4 @@
+{$apptype console}
 program EnvisionGUI;
 
 {$mode objfpc}{$H+}

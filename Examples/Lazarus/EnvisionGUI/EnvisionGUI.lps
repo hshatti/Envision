@@ -8,8 +8,8 @@
       <Unit>
         <Filename Value="EnvisionGUI.lpr"/>
         <IsPartOfProject Value="True"/>
-        <EditorIndex Value="11"/>
-        <CursorPos Y="28"/>
+        <EditorIndex Value="8"/>
+        <CursorPos X="21"/>
         <UsageCount Value="215"/>
         <Loaded Value="True"/>
       </Unit>
@@ -20,9 +20,7 @@
         <HasResources Value="True"/>
         <ResourceBaseClass Value="Form"/>
         <UnitName Value="mainUnit"/>
-        <IsVisibleTab Value="True"/>
-        <TopLine Value="1976"/>
-        <CursorPos Y="2043"/>
+        <CursorPos X="15" Y="353"/>
         <UsageCount Value="215"/>
         <Loaded Value="True"/>
         <LoadedDesigner Value="True"/>
@@ -34,7 +32,7 @@
         <HasResources Value="True"/>
         <ResourceBaseClass Value="Form"/>
         <UnitName Value="unitAbout"/>
-        <EditorIndex Value="2"/>
+        <EditorIndex Value="1"/>
         <TopLine Value="12"/>
         <CursorPos X="47" Y="52"/>
         <UsageCount Value="212"/>
@@ -44,7 +42,7 @@
       <Unit>
         <Filename Value="..\..\..\src\nhttp.pas"/>
         <UnitName Value="nHttp"/>
-        <EditorIndex Value="23"/>
+        <EditorIndex Value="17"/>
         <TopLine Value="464"/>
         <CursorPos X="23" Y="470"/>
         <UsageCount Value="101"/>
@@ -52,24 +50,24 @@
       </Unit>
       <Unit>
         <Filename Value="..\..\..\src\quickjson.pas"/>
-        <EditorIndex Value="26"/>
-        <TopLine Value="725"/>
-        <CursorPos Y="745"/>
+        <EditorIndex Value="19"/>
+        <TopLine Value="770"/>
+        <CursorPos X="37" Y="772"/>
         <UsageCount Value="107"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\..\src\quicknn_common.pas"/>
-        <EditorIndex Value="3"/>
+        <EditorIndex Value="4"/>
         <WindowIndex Value="1"/>
-        <TopLine Value="298"/>
-        <CursorPos X="14" Y="331"/>
+        <TopLine Value="42"/>
+        <CursorPos X="3" Y="64"/>
         <UsageCount Value="107"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\..\src\quicknn_qwen3.pas"/>
-        <EditorIndex Value="21"/>
+        <EditorIndex Value="15"/>
         <TopLine Value="712"/>
         <CursorPos X="16" Y="739"/>
         <UsageCount Value="107"/>
@@ -77,53 +75,56 @@
       </Unit>
       <Unit>
         <Filename Value="..\..\..\src\quicknn_flux.pas"/>
-        <EditorIndex Value="15"/>
+        <EditorIndex Value="11"/>
         <TopLine Value="245"/>
-        <CursorPos X="20" Y="262"/>
+        <CursorPos X="37" Y="278"/>
         <UsageCount Value="107"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\..\src\quicknn_transformers.pas"/>
-        <EditorIndex Value="16"/>
-        <TopLine Value="1281"/>
-        <CursorPos X="10" Y="1300"/>
+        <EditorIndex Value="12"/>
+        <TopLine Value="2312"/>
+        <CursorPos X="23" Y="2316"/>
         <UsageCount Value="107"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\..\src\quicknncpu.pas"/>
-        <EditorIndex Value="18"/>
-        <TopLine Value="88"/>
-        <CursorPos Y="88"/>
+        <IsVisibleTab Value="True"/>
+        <WindowIndex Value="1"/>
+        <TopLine Value="4646"/>
+        <CursorPos X="19" Y="4695"/>
         <ExtraEditorCount Value="1"/>
         <ExtraEditor1>
-          <WindowIndex Value="1"/>
-          <TopLine Value="4625"/>
-          <CursorPos X="7" Y="2263"/>
+          <EditorIndex Value="-1"/>
+          <TopLine Value="88"/>
+          <CursorPos Y="88"/>
         </ExtraEditor1>
         <UsageCount Value="105"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\..\src\sixel.pas"/>
-        <EditorIndex Value="12"/>
+        <EditorIndex Value="9"/>
+        <TopLine Value="141"/>
+        <CursorPos X="36" Y="155"/>
         <UsageCount Value="105"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\..\src\quicknn_kernels.pas"/>
-        <EditorIndex Value="17"/>
-        <TopLine Value="154"/>
-        <CursorPos X="30" Y="182"/>
+        <EditorIndex Value="13"/>
+        <TopLine Value="1133"/>
+        <CursorPos X="21" Y="1171"/>
         <UsageCount Value="102"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\..\src\ops_avx2.inc"/>
-        <EditorIndex Value="25"/>
-        <TopLine Value="2240"/>
-        <CursorPos X="22" Y="2276"/>
+        <EditorIndex Value="18"/>
+        <TopLine Value="908"/>
+        <CursorPos X="44" Y="919"/>
         <UsageCount Value="101"/>
         <Loaded Value="True"/>
       </Unit>
@@ -132,11 +133,11 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="39"/>
         <CursorPos X="75" Y="61"/>
-        <UsageCount Value="27"/>
+        <UsageCount Value="9"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\..\src\quicknn_zimage.pas"/>
-        <EditorIndex Value="8"/>
+        <EditorIndex Value="5"/>
         <TopLine Value="235"/>
         <CursorPos X="171" Y="244"/>
         <UsageCount Value="119"/>
@@ -144,16 +145,17 @@
       </Unit>
       <Unit>
         <Filename Value="..\..\..\src\quicknn_vae.pas"/>
-        <EditorIndex Value="10"/>
-        <TopLine Value="244"/>
-        <CursorPos X="15" Y="289"/>
+        <IsVisibleTab Value="True"/>
+        <EditorIndex Value="7"/>
+        <TopLine Value="736"/>
+        <CursorPos X="5" Y="761"/>
         <UsageCount Value="119"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\..\src\safetensor.pas"/>
-        <EditorIndex Value="7"/>
-        <TopLine Value="107"/>
+        <EditorIndex Value="4"/>
+        <TopLine Value="163"/>
         <CursorPos X="5" Y="126"/>
         <UsageCount Value="118"/>
         <Loaded Value="True"/>
@@ -164,14 +166,14 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="1505"/>
         <CursorPos X="15" Y="1524"/>
-        <UsageCount Value="31"/>
+        <UsageCount Value="13"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\..\..\..\lazarus\lcl\include\control.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="5242"/>
         <CursorPos X="68" Y="5255"/>
-        <UsageCount Value="36"/>
+        <UsageCount Value="18"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\..\..\..\lazarus\lcl\stdctrls.pp"/>
@@ -179,58 +181,54 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="256"/>
         <CursorPos X="3" Y="280"/>
-        <UsageCount Value="31"/>
+        <UsageCount Value="13"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\..\src\quicknn_downloader.pas"/>
-        <EditorIndex Value="22"/>
-        <TopLine Value="145"/>
-        <CursorPos X="40" Y="74"/>
+        <EditorIndex Value="16"/>
+        <TopLine Value="139"/>
+        <CursorPos Y="164"/>
         <UsageCount Value="106"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\..\src\nvulkanhelper.pas"/>
         <UnitName Value="nVulkanHelper"/>
-        <EditorIndex Value="3"/>
-        <TopLine Value="1915"/>
-        <CursorPos X="17" Y="1951"/>
+        <EditorIndex Value="2"/>
+        <TopLine Value="1049"/>
+        <CursorPos Y="1072"/>
         <UsageCount Value="107"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\..\src\quicknn_vulkan.pas"/>
-        <EditorIndex Value="5"/>
-        <TopLine Value="1296"/>
-        <CursorPos X="17" Y="1412"/>
+        <EditorIndex Value="1"/>
+        <WindowIndex Value="1"/>
+        <TopLine Value="861"/>
+        <CursorPos X="66" Y="897"/>
         <UsageCount Value="107"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\..\src\vulkan_api.pas"/>
-        <EditorIndex Value="4"/>
-        <TopLine Value="3849"/>
-        <CursorPos X="5" Y="3875"/>
+        <EditorIndex Value="3"/>
+        <TopLine Value="24903"/>
+        <CursorPos X="33" Y="24921"/>
         <UsageCount Value="107"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\..\src\quicknn_sample.pas"/>
-        <EditorIndex Value="9"/>
+        <EditorIndex Value="6"/>
+        <TopLine Value="151"/>
         <CursorPos X="10" Y="36"/>
         <UsageCount Value="106"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
-        <Filename Value="D:\development\projects\darknet\yolo4\pascal\source\NN\source\ntensors.pas"/>
-        <EditorIndex Value="-1"/>
-        <CursorPos X="16" Y="1195"/>
-        <UsageCount Value="5"/>
-      </Unit>
-      <Unit>
         <Filename Value="..\..\..\src\nopmetrics.pas"/>
         <UnitName Value="nOpMetrics"/>
-        <EditorIndex Value="13"/>
+        <EditorIndex Value="10"/>
         <CursorPos X="59" Y="19"/>
         <UsageCount Value="100"/>
         <Loaded Value="True"/>
@@ -238,61 +236,20 @@
       <Unit>
         <Filename Value="..\..\..\src\nchrono.pas"/>
         <UnitName Value="nChrono"/>
-        <EditorIndex Value="14"/>
-        <TopLine Value="67"/>
-        <CursorPos X="30" Y="100"/>
-        <UsageCount Value="100"/>
-        <Loaded Value="True"/>
-      </Unit>
-      <Unit>
-        <Filename Value="..\..\..\..\..\lazarus\fpc\3.3.1\source\packages\winunits-base\src\dwmapi.pp"/>
-        <UnitName Value="DwmApi"/>
         <EditorIndex Value="-1"/>
-        <TopLine Value="60"/>
-        <CursorPos X="3" Y="83"/>
-        <UsageCount Value="4"/>
-      </Unit>
-      <Unit>
-        <Filename Value="..\..\..\..\..\lazarus\lcl\buttons.pp"/>
-        <UnitName Value="Buttons"/>
-        <EditorIndex Value="-1"/>
-        <TopLine Value="222"/>
-        <CursorPos X="3" Y="238"/>
-        <UsageCount Value="1"/>
-      </Unit>
-      <Unit>
-        <Filename Value="..\..\..\..\..\lazarus\fpc\3.3.1\source\rtl\objpas\types.pp"/>
-        <UnitName Value="Types"/>
-        <EditorIndex Value="-1"/>
-        <TopLine Value="92"/>
-        <CursorPos X="3" Y="107"/>
-        <UsageCount Value="2"/>
-      </Unit>
-      <Unit>
-        <Filename Value="..\..\..\..\..\lazarus\fpc\3.3.1\source\rtl\objpas\typinfo.pp"/>
-        <UnitName Value="TypInfo"/>
-        <EditorIndex Value="-1"/>
-        <TopLine Value="29"/>
-        <CursorPos X="8" Y="50"/>
-        <UsageCount Value="17"/>
-      </Unit>
-      <Unit>
-        <Filename Value="..\..\..\..\..\lazarus\fpc\3.3.1\source\rtl\inc\rttih.inc"/>
-        <EditorIndex Value="-1"/>
-        <CursorPos X="3" Y="22"/>
-        <UsageCount Value="17"/>
+        <TopLine Value="63"/>
+        <CursorPos X="10" Y="85"/>
+        <UsageCount Value="97"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\..\..\friction\src\blas_utils.pas"/>
-        <EditorIndex Value="20"/>
-        <TopLine Value="175"/>
+        <EditorIndex Value="-1"/>
         <CursorPos X="16" Y="223"/>
-        <UsageCount Value="110"/>
-        <Loaded Value="True"/>
+        <UsageCount Value="92"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\..\src\ops_avx512_bf16.inc"/>
-        <EditorIndex Value="19"/>
+        <EditorIndex Value="14"/>
         <CursorPos Y="25"/>
         <UsageCount Value="104"/>
         <Loaded Value="True"/>
@@ -300,30 +257,29 @@
       <Unit>
         <Filename Value="D:\development\projects\darknet\yolo4\pascal\source\NN\source\nncuda.pas"/>
         <UnitName Value="nnCuda"/>
-        <EditorIndex Value="1"/>
+        <EditorIndex Value="2"/>
         <WindowIndex Value="1"/>
-        <TopLine Value="1150"/>
-        <CursorPos X="27" Y="1196"/>
+        <TopLine Value="1327"/>
+        <CursorPos X="125" Y="1342"/>
         <UsageCount Value="169"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="D:\development\projects\darknet\yolo4\pascal\source\NN\source\cuda_sgemm.cu"/>
-        <EditorIndex Value="2"/>
+        <EditorIndex Value="3"/>
         <WindowIndex Value="1"/>
-        <TopLine Value="1246"/>
-        <CursorPos X="29" Y="1284"/>
+        <TopLine Value="1310"/>
+        <CursorPos X="36" Y="1314"/>
         <UsageCount Value="169"/>
         <Loaded Value="True"/>
         <DefaultSyntaxHighlighter Value="None"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\..\src\vulkan\gemm_nn_warptiling.comp"/>
-        <IsVisibleTab Value="True"/>
-        <EditorIndex Value="4"/>
+        <EditorIndex Value="5"/>
         <WindowIndex Value="1"/>
-        <TopLine Value="52"/>
-        <CursorPos X="29" Y="69"/>
+        <TopLine Value="88"/>
+        <CursorPos X="42" Y="130"/>
         <UsageCount Value="121"/>
         <Loaded Value="True"/>
         <DefaultSyntaxHighlighter Value="None"/>
@@ -331,40 +287,38 @@
       <Unit>
         <Filename Value="..\..\..\..\..\lazarus\fpc\3.2.2\source\packages\winunits-base\src\dwmapi.pp"/>
         <UnitName Value="DwmApi"/>
-        <EditorIndex Value="1"/>
+        <EditorIndex Value="-1"/>
         <CursorPos Y="19"/>
-        <UsageCount Value="78"/>
-        <Loaded Value="True"/>
+        <UsageCount Value="91"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\..\..\..\lazarus\fpc\3.2.2\source\packages\winunits-base\src\winhttp.pp"/>
         <UnitName Value="WinHTTP"/>
-        <EditorIndex Value="24"/>
-        <TopLine Value="314"/>
-        <CursorPos X="56" Y="330"/>
-        <UsageCount Value="78"/>
-        <Loaded Value="True"/>
+        <EditorIndex Value="-1"/>
+        <TopLine Value="10"/>
+        <CursorPos X="48" Y="43"/>
+        <UsageCount Value="60"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\..\..\..\lazarus\fpc\3.2.2\source\rtl\objpas\sysutils\syswideh.inc"/>
         <EditorIndex Value="-1"/>
         <CursorPos X="16" Y="32"/>
-        <UsageCount Value="8"/>
+        <UsageCount Value="0"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\..\..\..\lazarus\fpc\3.2.2\source\rtl\objpas\sysutils\sysutilh.inc"/>
-        <EditorIndex Value="6"/>
+        <EditorIndex Value="-1"/>
         <TopLine Value="305"/>
         <CursorPos X="13" Y="330"/>
-        <UsageCount Value="10"/>
-        <Loaded Value="True"/>
+        <UsageCount Value="7"/>
       </Unit>
       <Unit>
-        <Filename Value="..\..\..\..\..\lazarus\fpc\3.2.2\source\rtl\objpas\sysutils\sysutils.inc"/>
+        <Filename Value="..\..\..\..\..\lazarus\fpc\3.2.2\source\rtl\win\syswinh.inc"/>
         <EditorIndex Value="-1"/>
-        <TopLine Value="154"/>
-        <CursorPos X="9" Y="158"/>
-        <UsageCount Value="10"/>
+        <WindowIndex Value="1"/>
+        <TopLine Value="27"/>
+        <CursorPos X="3" Y="49"/>
+        <UsageCount Value="6"/>
       </Unit>
     </Units>
     <OtherDefines Count="4">
@@ -373,126 +327,129 @@
       <Define2 Value="USE_AVX2"/>
       <Define3 Value="USE_CALLOC"/>
     </OtherDefines>
+    <General>
+      <ActiveWindowIndexAtStart Value="1"/>
+    </General>
     <JumpHistory HistoryIndex="29">
       <Position>
-        <Filename Value="..\..\..\src\nhttp.pas"/>
-        <Caret Line="466" TopLine="426"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\..\src\nhttp.pas"/>
-        <Caret Line="467" TopLine="427"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\..\src\nhttp.pas"/>
-        <Caret Line="468" TopLine="428"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\..\src\nhttp.pas"/>
-        <Caret Line="469" TopLine="429"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\..\src\nhttp.pas"/>
-        <Caret Line="447" TopLine="430"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\..\src\nhttp.pas"/>
-        <Caret Line="451" Column="26" TopLine="434"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\..\src\nhttp.pas"/>
-        <Caret Line="449" Column="10" TopLine="434"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\..\src\nhttp.pas"/>
-        <Caret Line="460" Column="39" TopLine="434"/>
+        <Filename Value="..\..\..\src\quicknn_vulkan.pas"/>
+        <Caret Line="78" Column="15" TopLine="58"/>
       </Position>
       <Position>
         <Filename Value="..\..\..\src\quicknn_vulkan.pas"/>
-        <Caret Line="1319" Column="10" TopLine="1293"/>
+        <Caret Line="396" TopLine="387"/>
       </Position>
       <Position>
         <Filename Value="..\..\..\src\quicknn_vulkan.pas"/>
-        <Caret Line="1316" TopLine="1293"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\..\src\nhttp.pas"/>
-        <Caret Line="452" Column="94" TopLine="422"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\..\src\nhttp.pas"/>
-        <Caret Line="412" Column="35" TopLine="386"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\..\src\nhttp.pas"/>
-        <Caret Line="455" Column="60" TopLine="424"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\..\src\nhttp.pas"/>
-        <Caret Line="456" Column="34" TopLine="424"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\..\src\nhttp.pas"/>
-        <Caret Line="445" Column="15" TopLine="424"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\..\src\nhttp.pas"/>
-        <Caret Line="443" TopLine="424"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\..\src\nhttp.pas"/>
-        <Caret Line="444" TopLine="424"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\..\src\nhttp.pas"/>
-        <Caret Line="445" TopLine="424"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\..\src\nhttp.pas"/>
-        <Caret Line="446" TopLine="424"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\..\src\nhttp.pas"/>
-        <Caret Line="447" TopLine="424"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\..\src\nhttp.pas"/>
-        <Caret Line="454" TopLine="424"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\..\src\nhttp.pas"/>
-        <Caret Line="455" TopLine="424"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\..\src\nhttp.pas"/>
-        <Caret Line="456" TopLine="424"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\..\src\nhttp.pas"/>
-        <Caret Line="457" TopLine="424"/>
-      </Position>
-      <Position>
-        <Filename Value="mainunit.pas"/>
-        <Caret Line="2025" Column="4" TopLine="2021"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\..\src\quicknn_downloader.pas"/>
-        <Caret Line="74" Column="40" TopLine="133"/>
+        <Caret Line="129" Column="15" TopLine="89"/>
       </Position>
       <Position>
         <Filename Value="..\..\..\src\quicknn_vulkan.pas"/>
-        <Caret Line="1412" Column="17" TopLine="1365"/>
+        <Caret Line="897" Column="33" TopLine="886"/>
       </Position>
       <Position>
-        <Filename Value="..\..\..\..\..\lazarus\fpc\3.2.2\source\rtl\objpas\sysutils\sysutilh.inc"/>
-        <Caret Line="330" Column="13" TopLine="305"/>
+        <Filename Value="..\..\..\src\quicknn_vulkan.pas"/>
+        <Caret Line="887" Column="36" TopLine="861"/>
       </Position>
       <Position>
-        <Filename Value="..\..\..\..\..\lazarus\fpc\3.2.2\source\rtl\objpas\sysutils\sysutilh.inc"/>
-        <Caret Line="330" Column="13" TopLine="305"/>
+        <Filename Value="..\..\..\src\quicknncpu.pas"/>
+        <Caret Line="2227" Column="18" TopLine="2203"/>
       </Position>
       <Position>
-        <Filename Value="mainunit.pas"/>
-        <Caret Line="2036" Column="57" TopLine="2077"/>
+        <Filename Value="..\..\..\src\quicknncpu.pas"/>
+        <Caret Line="191" Column="21" TopLine="157"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\..\src\quicknncpu.pas"/>
+        <Caret Line="2422" Column="37" TopLine="2405"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\..\src\quicknn_kernels.pas"/>
+        <Caret Line="1159" Column="11" TopLine="1133"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\..\src\quicknn_kernels.pas"/>
+        <Caret Line="255" Column="13" TopLine="229"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\..\src\quicknn_kernels.pas"/>
+        <Caret Line="1159" Column="11" TopLine="1133"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\..\src\quicknn_kernels.pas"/>
+        <Caret Line="1164" Column="55" TopLine="1133"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\..\src\quicknn_kernels.pas"/>
+        <Caret Line="1165" Column="53" TopLine="1133"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\..\src\quicknn_kernels.pas"/>
+        <Caret Line="1166" Column="61" TopLine="1133"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\..\src\quicknn_kernels.pas"/>
+        <Caret Line="1167" Column="61" TopLine="1133"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\..\src\quicknn_kernels.pas"/>
+        <Caret Line="1171" Column="21" TopLine="1133"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\..\src\quicknn_vae.pas"/>
+        <Caret Line="176" Column="5" TopLine="150"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\..\src\quicknn_vae.pas"/>
+        <Caret Line="182" Column="5" TopLine="150"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\..\src\quicknn_vae.pas"/>
+        <Caret Line="265" Column="5" TopLine="239"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\..\src\quicknn_vae.pas"/>
+        <Caret Line="455" Column="5" TopLine="430"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\..\src\quicknn_vae.pas"/>
+        <Caret Line="631" Column="5" TopLine="606"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\..\src\quicknncpu.pas"/>
+        <Caret Line="4690" Column="59" TopLine="4682"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\..\src\quicknncpu.pas"/>
+        <Caret Line="124" Column="28" TopLine="80"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\..\src\quicknncpu.pas"/>
+        <Caret Line="364" TopLine="347"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\..\src\quicknncpu.pas"/>
+        <Caret Line="1558" TopLine="1533"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\..\src\quicknncpu.pas"/>
+        <Caret Line="1560" TopLine="1533"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\..\src\quicknncpu.pas"/>
+        <Caret Line="1562" TopLine="1533"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\..\src\quicknncpu.pas"/>
+        <Caret Line="1570" TopLine="1533"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\..\src\quicknncpu.pas"/>
+        <Caret Line="1571" TopLine="1533"/>
+      </Position>
+      <Position>
+        <Filename Value="..\..\..\src\quicknncpu.pas"/>
+        <Caret Line="1404" TopLine="1380"/>
       </Position>
     </JumpHistory>
     <RunParams>

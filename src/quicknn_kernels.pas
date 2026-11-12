@@ -243,9 +243,10 @@ var
                      const in_ch, out_ch, H, W, kH, kW, stride, padding:longint; const batch:longint =1);
 
   procedure QNNNorm(const N:longint; const dst, src:TMemoryBlock; const weights:TMemoryBlock ; const stride:longint = 1);
+  procedure QNNNormRows(const dst, src, weights: TMemoryBlock; const rows, dim: integer);
 
   procedure QNNRMSNorm(const N:longint; const dst, src:TMemoryBlock; const weights:TMemoryBlock ; const stride:longint = 1);
-  procedure QNNRMSNormRows(const dst, src, weight:TMemoryBlock; const rows, dim: integer);
+  procedure QNNRMSNormRows(const dst, src, weights:TMemoryBlock; const rows, dim: integer);
   procedure QNNTanh(const dst:TMemoryBlock; const N:longint);
 
   procedure QNNQKRMSNorm(const Q, K, QWeights, KWeights:TMemoryBlock; const seq, heads, headDim:longint);
@@ -497,9 +498,9 @@ begin
   {$if defined(USE_PROFILING)}
   metrics.start(opAddvv);
   {$endif}
-  assert(a.offset+N <= a.Size, 'ERROR [QNNAdd] : N is out of source tesnor bounds');
-  assert(b.offset+N <= b.size, 'ERROR [QNNAdd] : N is out of destination tesnor bounds');
-  assert(dst.offset+N <= dst.size, 'ERROR [QNNAdd] : N is out of destination tesnor bounds');
+  assert(a.offset+N <= a.Size, 'ERROR [QNNAdd] : N is out of source tensor bounds');
+  assert(b.offset+N <= b.size, 'ERROR [QNNAdd] : N is out of destination tensor bounds');
+  assert(dst.offset+N <= dst.size, 'ERROR [QNNAdd] : N is out of destination tensor bounds');
   case dst.DataType of
     dtF32 :
       TQNNSingleOPS.QNNAdd(dst, a, b, N);
@@ -516,8 +517,8 @@ begin
   {$if defined(USE_PROFILING)}
   metrics.start(opAddvv);
   {$endif}
-  assert(a.offset+N <= a.Size, 'ERROR [QNNAddInplace] : N is out of source tesnor bounds');
-  assert(dst.offset+N <= dst.size, 'ERROR [QNNAddInplace] : N is out of destination tesnor bounds');
+  assert(a.offset+N <= a.Size, 'ERROR [QNNAddInplace] : N is out of source tensor bounds');
+  assert(dst.offset+N <= dst.size, 'ERROR [QNNAddInplace] : N is out of destination tensor bounds');
   case dst.DataType of
     dtF32 :
       TQNNSingleOPS.QNNAddInplace(dst, a, N);
@@ -534,9 +535,9 @@ begin
   {$if defined(USE_PROFILING)}
   metrics.start(opMulvv);
   {$endif}
-  assert(a.offset+N <= a.Size, 'ERROR [QNNMul] : N is out of source tesnor bounds');
-  assert(b.offset+N <= b.size, 'ERROR [QNNMul] : N is out of destination tesnor bounds');
-  assert(dst.offset+N <= dst.size, 'ERROR [QNNMul] : N is out of destination tesnor bounds');
+  assert(a.offset+N <= a.Size, 'ERROR [QNNMul] : N is out of source tensor bounds');
+  assert(b.offset+N <= b.size, 'ERROR [QNNMul] : N is out of destination tensor bounds');
+  assert(dst.offset+N <= dst.size, 'ERROR [QNNMul] : N is out of destination tensor bounds');
   case dst.DataType of
     dtF32 :
       TQNNSingleOPS.QNNMul(dst, a, b, N);
@@ -553,8 +554,8 @@ begin
   {$if defined(USE_PROFILING)}
   metrics.start(opMulvv);
   {$endif}
-  assert(a.offset+N <= a.Size, 'ERROR [QNNMulInplace] : N is out of source tesnor bounds');
-  assert(dst.offset+N <= dst.size, 'ERROR [QNNMulInplace] : N is out of destination tesnor bounds');
+  assert(a.offset+N <= a.Size, 'ERROR [QNNMulInplace] : N is out of source tensor bounds');
+  assert(dst.offset+N <= dst.size, 'ERROR [QNNMulInplace] : N is out of destination tensor bounds');
   case dst.DataType of
     dtF32 :
       TQNNSingleOPS.QNNMulInplace(dst, a, N);
@@ -571,8 +572,8 @@ begin
   {$if defined(USE_PROFILING)}
   metrics.start(opMulvs);
   {$endif}
-  assert(src.offset+N <= src.Size, 'ERROR [QNNScale] : N is out of source tesnor bounds');
-  assert(dst.offset+N <= dst.size, 'ERROR [QNNScale] : N is out of destination tesnor bounds');
+  assert(src.offset+N <= src.Size, 'ERROR [QNNScale] : N is out of source tensor bounds');
+  assert(dst.offset+N <= dst.size, 'ERROR [QNNScale] : N is out of destination tensor bounds');
   case dst.DataType of
     dtF32 :
       TQNNSingleOPS.QNNScale(dst, src, aScale, N);
@@ -589,7 +590,7 @@ begin
   {$if defined(USE_PROFILING)}
   metrics.start(opMulvs);
   {$endif}
-  assert(dst.offset+N <= dst.size, 'ERROR [QNNScaleInplace] : N is out of destination tesnor bounds');
+  assert(dst.offset+N <= dst.size, 'ERROR [QNNScaleInplace] : N is out of destination tensor bounds');
   case dst.DataType of
     dtF32 :
       TQNNSingleOPS.QNNScaleInplace(dst, aScale, N);
@@ -606,8 +607,8 @@ begin
   {$if defined(USE_PROFILING)}
   metrics.start(opAddvs);
   {$endif}
-  assert(src.offset+N <= src.Size, 'ERROR [QNNBias] : N is out of source tesnor bounds');
-  assert(dst.offset+N <= dst.size, 'ERROR [QNNBias] : N is out of destination tesnor bounds');
+  assert(src.offset+N <= src.Size, 'ERROR [QNNBias] : N is out of source tensor bounds');
+  assert(dst.offset+N <= dst.size, 'ERROR [QNNBias] : N is out of destination tensor bounds');
   case dst.DataType of
     dtF32 :
       TQNNSingleOPS.QNNBias(dst, src, aBias, N)
@@ -624,7 +625,7 @@ begin
   {$if defined(USE_PROFILING)}
   metrics.start(opAddvs);
   {$endif}
-  assert(dst.offset+N <= dst.size, 'ERROR [QNNBiasInplace] : N is out of destination tesnor bounds');
+  assert(dst.offset+N <= dst.size, 'ERROR [QNNBiasInplace] : N is out of destination tensor bounds');
   case dst.DataType of
     dtF32 :
       TQNNSingleOPS.QNNBiasInplace(dst, aBias, N);
@@ -641,10 +642,10 @@ begin
   {$if defined(USE_PROFILING)}
   metrics.start(opFmavv);
   {$endif}
-  assert(src.offset+N <= src.Size, 'ERROR [QNNFusedMulAdd] : N is out of source tesnor bounds');
-  assert(dst.offset+N <= dst.size, 'ERROR [QNNFusedMulAdd] : N is out of destination tesnor bounds');
-  assert(srcA.offset+N <= srcA.Size, 'ERROR [QNNFusedMulAdd] : N is out of sourceA tesnor bounds');
-  assert(srcM.offset+N <= srcM.size, 'ERROR [QNNFusedMulAdd] : N is out of sourceM tesnor bounds');
+  assert(src.offset+N <= src.Size, 'ERROR [QNNFusedMulAdd] : N is out of source tensor bounds');
+  assert(dst.offset+N <= dst.size, 'ERROR [QNNFusedMulAdd] : N is out of destination tensor bounds');
+  assert(srcA.offset+N <= srcA.Size, 'ERROR [QNNFusedMulAdd] : N is out of sourceA tensor bounds');
+  assert(srcM.offset+N <= srcM.size, 'ERROR [QNNFusedMulAdd] : N is out of sourceM tensor bounds');
   case dst.DataType of
     dtF32 :
       TQNNSingleOPS.QNNFusedMulAdd(dst, src, srcM, srcA, N);
@@ -661,10 +662,10 @@ begin
   {$if defined(USE_PROFILING)}
   metrics.start(opFmavv);
   {$endif}
-  assert(src.offset+N <= src.Size, 'ERROR [QNNFusedAddMul] : N is out of source tesnor bounds');
-  assert(dst.offset+N <= dst.size, 'ERROR [QNNFusedAddMul] : N is out of destination tesnor bounds');
-  assert(srcA.offset+N <= srcA.Size, 'ERROR [QNNFusedAddMul] : N is out of sourceA tesnor bounds');
-  assert(srcM.offset+N <= srcM.size, 'ERROR [QNNFusedAddMul] : N is out of sourceM tesnor bounds');
+  assert(src.offset+N <= src.Size, 'ERROR [QNNFusedAddMul] : N is out of source tensor bounds');
+  assert(dst.offset+N <= dst.size, 'ERROR [QNNFusedAddMul] : N is out of destination tensor bounds');
+  assert(srcA.offset+N <= srcA.Size, 'ERROR [QNNFusedAddMul] : N is out of sourceA tensor bounds');
+  assert(srcM.offset+N <= srcM.size, 'ERROR [QNNFusedAddMul] : N is out of sourceM tensor bounds');
   case dst.DataType of
     dtF32 :
       TQNNSingleOPS.QNNFusedAddMul(dst, src, srcA, srcM, N);
@@ -681,8 +682,8 @@ begin
   {$if defined(USE_PROFILING)}
   metrics.start(opFmavss);
   {$endif}
-  assert(src.offset+N <= src.Size, 'ERROR [QNNFusedScaleBias] : N is out of source tesnor bounds');
-  assert(dst.offset+N <= dst.size, 'ERROR [QNNFusedScaleBias] : N is out of destination tesnor bounds');  case dst.DataType of
+  assert(src.offset+N <= src.Size, 'ERROR [QNNFusedScaleBias] : N is out of source tensor bounds');
+  assert(dst.offset+N <= dst.size, 'ERROR [QNNFusedScaleBias] : N is out of destination tensor bounds');  case dst.DataType of
     dtF32 :
       TQNNSingleOPS.QNNFusedScaleBias(dst, src, aScale, aBias, N);
   else
@@ -698,8 +699,8 @@ begin
   {$if defined(USE_PROFILING)}
   metrics.start(opFmavss);
   {$endif}
-  assert(src.offset+N <= src.Size, 'ERROR [QNNFusedBiasScale] : N is out of source tesnor bounds');
-  assert(dst.offset+N <= dst.size, 'ERROR [QNNFusedBiasScale] : N is out of destination tesnor bounds');
+  assert(src.offset+N <= src.Size, 'ERROR [QNNFusedBiasScale] : N is out of source tensor bounds');
+  assert(dst.offset+N <= dst.size, 'ERROR [QNNFusedBiasScale] : N is out of destination tensor bounds');
   case dst.DataType of
     dtF32 :
       TQNNSingleOPS.QNNFusedBiasScale(dst, src, aBias, aScale, N);
@@ -716,9 +717,9 @@ begin
   {$if defined(USE_PROFILING)}
   metrics.start(opFmavvs);
   {$endif}
-  assert(src.offset+N  <= src.Size, 'ERROR [QNNFusedMulScale] : N is out of source tesnor bounds');
-  assert(srcM.offset+N <= srcM.size, 'ERROR [QNNFusedMulScale] : N is out of sourceM tesnor bounds');
-  assert(dst.offset+N  <= dst.size, 'ERROR [QNNFusedMulScale] : N is out of destination tesnor bounds');
+  assert(src.offset+N  <= src.Size, 'ERROR [QNNFusedMulScale] : N is out of source tensor bounds');
+  assert(srcM.offset+N <= srcM.size, 'ERROR [QNNFusedMulScale] : N is out of sourceM tensor bounds');
+  assert(dst.offset+N  <= dst.size, 'ERROR [QNNFusedMulScale] : N is out of destination tensor bounds');
   case dst.DataType of
     dtF32 :
       TQNNSingleOPS.QNNFusedMulScale(dst, src, srcM, aScale, N);
@@ -735,9 +736,9 @@ begin
   {$if defined(USE_PROFILING)}
   metrics.start(opFmavss);
   {$endif}
-  assert(src.offset+N  <= src.Size, 'ERROR [QNNFusedBiasMulScale] : N is out of source tesnor bounds');
-  assert(srcM.offset+N <= srcM.size, 'ERROR [QNNFusedBiasMulScale] : N is out of sourceM tesnor bounds');
-  assert(dst.offset+N  <= dst.size, 'ERROR [QNNFusedBiasMulScale] : N is out of destination tesnor bounds');
+  assert(src.offset+N  <= src.Size, 'ERROR [QNNFusedBiasMulScale] : N is out of source tensor bounds');
+  assert(srcM.offset+N <= srcM.size, 'ERROR [QNNFusedBiasMulScale] : N is out of sourceM tensor bounds');
+  assert(dst.offset+N  <= dst.size, 'ERROR [QNNFusedBiasMulScale] : N is out of destination tensor bounds');
   case dst.DataType of
     dtF32 :
       TQNNSingleOPS.QNNFusedBiasMulScale(dst, src, srcM, aBias, aScale, N);
@@ -754,9 +755,9 @@ begin
   {$if defined(USE_PROFILING)}
   metrics.start(opFmavvs);
   {$endif}
-  assert(src.offset+N  <= src.Size, 'ERROR [QNNFusedScaleAdd] : N is out of source tesnor bounds');
-  assert(srcAdd.offset+N <= srcAdd.size, 'ERROR [QNNFusedScaleAdd] : N is out of dstAdd tesnor bounds');
-  assert(dst.offset+N  <= dst.size, 'ERROR [QNNFusedScaleAdd] : N is out of destination tesnor bounds');
+  assert(src.offset+N  <= src.Size, 'ERROR [QNNFusedScaleAdd] : N is out of source tensor bounds');
+  assert(srcAdd.offset+N <= srcAdd.size, 'ERROR [QNNFusedScaleAdd] : N is out of dstAdd tensor bounds');
+  assert(dst.offset+N  <= dst.size, 'ERROR [QNNFusedScaleAdd] : N is out of destination tensor bounds');
 
   case dst.DataType of
     dtF32 :
@@ -774,9 +775,9 @@ begin
   {$if defined(USE_PROFILING)}
   metrics.start(opFmavvs);
   {$endif}
-  assert(src.offset+N  <= src.Size, 'ERROR [QNNFusedBiasAdd] : N is out of source tesnor bounds');
-  assert(srcA.offset+N <= srcA.size, 'ERROR [QNNFusedBiasAdd] : N is out of sourceAdd tesnor bounds');
-  assert(dst.offset+N  <= dst.size, 'ERROR [QNNFusedBiasAdd] : N is out of destination tesnor bounds');
+  assert(src.offset+N  <= src.Size, 'ERROR [QNNFusedBiasAdd] : N is out of source tensor bounds');
+  assert(srcA.offset+N <= srcA.size, 'ERROR [QNNFusedBiasAdd] : N is out of sourceAdd tensor bounds');
+  assert(dst.offset+N  <= dst.size, 'ERROR [QNNFusedBiasAdd] : N is out of destination tensor bounds');
   case dst.DataType of
     dtF32 :
       TQNNSingleOPS.QNNFusedBiasAdd(dst, src, srcA, aBias, N);
@@ -793,8 +794,8 @@ begin
   {$if defined(USE_PROFILING)}
   metrics.start(opDot);
   {$endif}
-  assert(a.offset+N <= a.Size, 'ERROR [QNNDot] : N is out of source tesnor bounds');
-  assert(b.offset+N <= b.size, 'ERROR [QNNDot] : N is out of destination tesnor bounds');
+  assert(a.offset+N <= a.Size, 'ERROR [QNNDot] : N is out of source tensor bounds');
+  assert(b.offset+N <= b.size, 'ERROR [QNNDot] : N is out of destination tensor bounds');
   case a.DataType of
     dtF32 :
       result := TQNNSingleOPS.QNNDot(a, b, N);
@@ -811,9 +812,9 @@ begin
   {$if defined(USE_PROFILING)}
   metrics.start(opFmavv);
   {$endif}
-  assert(a.offset+N <= a.Size, 'ERROR [QNNAccAdd] : N is out of source tesnor bounds');
-  assert(b.offset+N <= b.size, 'ERROR [QNNAccAdd] : N is out of destination tesnor bounds');
-  assert(dst.offset+N <= dst.size, 'ERROR [QNNAccAdd] : N is out of destination tesnor bounds');
+  assert(a.offset+N <= a.Size, 'ERROR [QNNAccAdd] : N is out of source tensor bounds');
+  assert(b.offset+N <= b.size, 'ERROR [QNNAccAdd] : N is out of destination tensor bounds');
+  assert(dst.offset+N <= dst.size, 'ERROR [QNNAccAdd] : N is out of destination tensor bounds');
   case dst.DataType of
     dtF32 :
       TQNNSingleOPS.QNNAccAdd(dst, a, b, N);
@@ -830,9 +831,9 @@ begin
   {$if defined(USE_PROFILING)}
   metrics.start(opFmavv);
   {$endif}
-  assert(a.offset+N <= a.Size, 'ERROR [QNNAccMul] : N is out of source tesnor bounds');
-  assert(b.offset+N <= b.size, 'ERROR [QNNAccMul] : N is out of destination tesnor bounds');
-  assert(dst.offset+N <= dst.size, 'ERROR [QNNAccMul] : N is out of destination tesnor bounds');
+  assert(a.offset+N <= a.Size, 'ERROR [QNNAccMul] : N is out of source tensor bounds');
+  assert(b.offset+N <= b.size, 'ERROR [QNNAccMul] : N is out of destination tensor bounds');
+  assert(dst.offset+N <= dst.size, 'ERROR [QNNAccMul] : N is out of destination tensor bounds');
   case dst.DataType of
     dtF32 :
       TQNNSingleOPS.QNNAccMul(dst, a, b, N);
@@ -1032,9 +1033,9 @@ begin
   {$if defined(USE_PROFILING)}
   metrics.start(opNormalize);
   {$endif}
-  assert(src.offset+N <= src.Size, 'ERROR [QNNNorm] : N is out of source tesnor bounds');
-  assert(weights.offset+N <= weights.size, 'ERROR [QNNNorm] : N is out of weights tesnor bounds');
-  assert(dst.offset+N <= dst.size, 'ERROR [QNNNorm] : N is out of destination tesnor bounds');
+  assert(src.offset+N <= src.Size, 'ERROR [QNNNorm] : N is out of source tensor bounds');
+  assert((weights.size>0) and (weights.offset+N <= weights.size), 'ERROR [QNNNorm] : N is out of weights tensor bounds');
+  assert(dst.offset+N <= dst.size, 'ERROR [QNNNorm] : N is out of destination tensor bounds');
   case dst.DataType of
     dtF32 :
       TQNNSingleOPS.QNNNorm(N, dst, src, weights, stride);
@@ -1046,14 +1047,30 @@ begin
   {$endif}
 end;
 
+procedure QNNNormRows(const dst, src, weights: TMemoryBlock;
+  const rows, dim: integer);
+begin
+  assert(src.offset+rows*dim <= src.Size, 'ERROR [QNNNormRows] : dim * rows are out of source tensor bounds');
+  assert((weights.size>0) and (weights.offset+dim <= weights.size), 'ERROR [QNNNormRows] : dim is out of weights tensor bounds');
+  assert(dst.offset+rows*dim <= dst.size, 'ERROR [QNNNormRows] : dim * rows is out of destination tensor bounds');
+
+  case dst.DataType of
+    dtF32 :
+      TQNNSingleOPS.QNNNormRows(dst, src, weights, rows, dim);
+  else
+    OP_IMPL_FAIL()
+  end;
+end;
+
+
 procedure QNNRMSNorm(const N: longint; const dst, src: TMemoryBlock; const weights: TMemoryBlock; const stride: longint);
 begin
   {$if defined(USE_PROFILING)}
   metrics.start(opRMSNorm);
   {$endif}
-  assert(src.offset+N <= src.Size, 'ERROR [QNNRMSNorm] : N is out of source tesnor bounds');
-  assert(weights.offset+N <= weights.size, 'ERROR [QNNRMSNorm] : N is out of weights tesnor bounds');
-  assert(dst.offset+N <= dst.size, 'ERROR [QNNRMSNorm] : N is out of destination tesnor bounds');
+  assert(src.offset+N <= src.Size, 'ERROR [QNNRMSNorm] : N is out of source tensor bounds');
+  assert(weights.offset+N <= weights.size, 'ERROR [QNNRMSNorm] : N is out of weights tensor bounds');
+  assert(dst.offset+N <= dst.size, 'ERROR [QNNRMSNorm] : N is out of destination tensor bounds');
   case dst.DataType of
     dtF32 :
       TQNNSingleOPS.QNNRMSNorm(N, dst, src, weights, stride);
@@ -1065,17 +1082,17 @@ begin
   {$endif}
 end;
 
-procedure QNNRMSNormRows(const dst, src, weight: TMemoryBlock; const rows, dim: integer);
+procedure QNNRMSNormRows(const dst, src, weights: TMemoryBlock; const rows, dim: integer);
 begin
   {$if defined(USE_PROFILING)}
   metrics.start(opRMSNorm);
   {$endif}
-  assert(src.offset+dim*rows <= src.Size, 'ERROR [QNNRMSNormRows] : out of source tesnor bounds');
-  assert(weight.offset+dim <= weight.size, 'ERROR [QNNRMSNormRows] : dim is out of weight tesnor bounds');
-  assert(dst.offset+dim*rows <= dst.size, 'ERROR [QNNRMSNormRows] : out of destination tesnor bounds');
+  assert(src.offset+dim*rows <= src.Size, 'ERROR [QNNRMSNormRows] : out of source tensor bounds');
+  assert(weights.offset+dim <= weights.size, 'ERROR [QNNRMSNormRows] : dim is out of weight tensor bounds');
+  assert(dst.offset+dim*rows <= dst.size, 'ERROR [QNNRMSNormRows] : out of destination tensor bounds');
   case dst.DataType of
     dtF32 :
-      TQNNSingleOPS.QNNRMSNormRows(dst, src, weight, rows, dim);
+      TQNNSingleOPS.QNNRMSNormRows(dst, src, weights, rows, dim);
   else
     OP_IMPL_FAIL()
   end;
@@ -1089,7 +1106,7 @@ begin
   {$if defined(USE_PROFILING)}
   metrics.start(opTanh);
   {$endif}
-  assert(dst.offset+N <= dst.size, 'ERROR [QNNTanh] : N is out of destination tesnor bounds');
+  assert(dst.offset+N <= dst.size, 'ERROR [QNNTanh] : N is out of destination tensor bounds');
   case dst.DataType of
     dtF32 :
       TQNNSingleOPS.QNNTanh(dst, N);
@@ -1106,10 +1123,10 @@ begin
   {$if defined(USE_PROFILING)}
   metrics.start(opRMSNorm);
   {$endif}
-  assert(Q.offset+seq*heads*headDim <= Q.Size, 'ERROR [QNNQKRMSNorm] : out of Q tesnor bounds');
-  assert(Qweights.offset+headDim <= Qweights.size, 'ERROR [QNNQKRMSNorm] : headDim is out of Qweights tesnor bounds');
-  assert(K.offset+seq*heads*headDim <= K.Size, 'ERROR [QNNQKRMSNorm] : out of K tesnor bounds');
-  assert(Kweights.offset+headDim <= Kweights.size, 'ERROR [QNNQKRMSNorm] : headDim is out of Kweights tesnor bounds');
+  assert(Q.offset+seq*heads*headDim <= Q.Size, 'ERROR [QNNQKRMSNorm] : out of Q tensor bounds');
+  assert(Qweights.offset+headDim <= Qweights.size, 'ERROR [QNNQKRMSNorm] : headDim is out of Qweights tensor bounds');
+  assert(K.offset+seq*heads*headDim <= K.Size, 'ERROR [QNNQKRMSNorm] : out of K tensor bounds');
+  assert(Kweights.offset+headDim <= Kweights.size, 'ERROR [QNNQKRMSNorm] : headDim is out of Kweights tensor bounds');
   case Q.DataType of
     dtF32 :
       TQNNSingleOPS.QNNQKRMSNorm(Q, K, QWeights, KWeights, seq, heads, headDim);
@@ -1126,8 +1143,8 @@ begin
   {$if defined(USE_PROFILING)}
   metrics.start(opRMSNorm);
   {$endif}
-  assert(normWeights.offset+headDim <= normWeights.size, 'ERROR [QNNRMSNormSeq] : headDim is out of weights tesnor bounds');
-  assert(dst.offset+seq*heads*headDim <= dst.size, 'ERROR [QNNRMSNormSeq] : out of destination tesnor bounds');
+  assert(normWeights.offset+headDim <= normWeights.size, 'ERROR [QNNRMSNormSeq] : headDim is out of weights tensor bounds');
+  assert(dst.offset+seq*heads*headDim <= dst.size, 'ERROR [QNNRMSNormSeq] : out of destination tensor bounds');
   case dst.DataType of
     dtF32 :
       TQNNSingleOPS.QNNRMSNormSeq(dst, normWeights, seq, heads, headDim);
@@ -1144,10 +1161,10 @@ begin
   {$if defined(USE_PROFILING)}
   metrics.start(opGroupNorm);
   {$endif}
-  assert(gamma.offset+channels <= gamma.size, 'ERROR [QNNGroupNorm] : out of gamma tesnor bounds');
-  assert(beta.offset+channels <= beta.size, 'ERROR [QNNGroupNorm] : out of beta tesnor bounds');
-  assert(src.offset+batch*channels*H*W <= src.size, 'ERROR [QNNGroupNorm] : out of source tesnor bounds');
-  assert(dst.offset+batch*channels*H*W <= dst.size, 'ERROR [QNNGroupNorm] : out of destination tesnor bounds');
+  assert(gamma.offset+channels <= gamma.size, 'ERROR [QNNGroupNorm] : out of gamma tensor bounds');
+  assert(beta.offset+channels <= beta.size, 'ERROR [QNNGroupNorm] : out of beta tensor bounds');
+  assert(src.offset+batch*channels*H*W <= src.size, 'ERROR [QNNGroupNorm] : out of source tensor bounds');
+  assert(dst.offset+batch*channels*H*W <= dst.size, 'ERROR [QNNGroupNorm] : out of destination tensor bounds');
 
   case dst.DataType of
     dtF32 :
@@ -1165,12 +1182,12 @@ begin
   {$if defined(USE_PROFILING)}
   metrics.start(opBatchNorm);
   {$endif}
-  assert(running_mean.offset+channels <= running_mean.size, 'ERROR [QNNBatchNormGammaBeta] : out of running_mean tesnor bounds');
-  assert(running_var.offset+channels <=running_var.size, 'ERROR [QNNBatchNormGammaBeta] : out of running_var tesnor bounds');
-  assert(gamma.offset+channels <= gamma.size, 'ERROR [QNNBatchNormGammaBeta] : out of gamma tesnor bounds');
-  assert(beta.offset+channels <= beta.size, 'ERROR [QNNBatchNormGammaBeta] : out of beta tesnor bounds');
-  assert(src.offset+batch*channels*H*W <= src.size, 'ERROR [QNNBatchNormGammaBeta] : out of source tesnor bounds');
-  assert(dst.offset+batch*channels*H*W <= dst.size, 'ERROR [QNNBatchNormGammaBeta] : out of destination tesnor bounds');
+  assert(running_mean.offset+channels <= running_mean.size, 'ERROR [QNNBatchNormGammaBeta] : out of running_mean tensor bounds');
+  assert(running_var.offset+channels <=running_var.size, 'ERROR [QNNBatchNormGammaBeta] : out of running_var tensor bounds');
+  assert(gamma.offset+channels <= gamma.size, 'ERROR [QNNBatchNormGammaBeta] : out of gamma tensor bounds');
+  assert(beta.offset+channels <= beta.size, 'ERROR [QNNBatchNormGammaBeta] : out of beta tensor bounds');
+  assert(src.offset+batch*channels*H*W <= src.size, 'ERROR [QNNBatchNormGammaBeta] : out of source tensor bounds');
+  assert(dst.offset+batch*channels*H*W <= dst.size, 'ERROR [QNNBatchNormGammaBeta] : out of destination tensor bounds');
   case dst.DataType of
     dtF32 :
       TQNNSingleOPS.QNNBatchNorm(dst, src, running_mean, running_var, gamma, beta, batch, channels, H, W);
@@ -1187,10 +1204,10 @@ begin
   {$if defined(USE_PROFILING)}
   metrics.start(opBatchNorm);
   {$endif}
-  assert(running_mean.offset+channels <= running_mean.size, 'ERROR [QNNBatchNorm] : out of running_mean tesnor bounds');
-  assert(running_var.offset+channels <=running_var.size, 'ERROR [QNNBatchNorm] : out of running_var tesnor bounds');
-  assert(src.offset+batch*channels*H*W <= src.size, 'ERROR [QNNBatchNorm] : out of source tesnor bounds');
-  assert(dst.offset+batch*channels*H*W <= dst.size, 'ERROR [QNNBatchNorm] : out of destination tesnor bounds');
+  assert(running_mean.offset+channels <= running_mean.size, 'ERROR [QNNBatchNorm] : out of running_mean tensor bounds');
+  assert(running_var.offset+channels <=running_var.size, 'ERROR [QNNBatchNorm] : out of running_var tensor bounds');
+  assert(src.offset+batch*channels*H*W <= src.size, 'ERROR [QNNBatchNorm] : out of source tensor bounds');
+  assert(dst.offset+batch*channels*H*W <= dst.size, 'ERROR [QNNBatchNorm] : out of destination tensor bounds');
   case dst.DataType of
     dtF32 :
       TQNNSingleOPS.QNNBatchNorm(dst, src, running_mean, running_var, nil, nil, batch, channels, H, W);
@@ -1764,7 +1781,7 @@ begin
   {$endif}
   dims := [];
   assert(length(axis)=length(src.shape), 'ERROR [QNNPermute] : Axis and Source dimensions dimensions must be the same.');
-  if not dst.isAssigned() then begin
+  if dst.size=0 then begin
     dst := TMemoryBlock.Create(copy(src.shape), '');
   end else begin
     assert(dst.size+dst.offset >= src.offset + product(src.shape), 'ERROR [QNNPermute] : Destination or Source shapes out of bounds.');
@@ -1997,7 +2014,7 @@ begin
   case src.DataType of
   dtF32 :
     begin
-      if not dst.isAssigned() then
+      if dst.size=0 then
         dst := TMemoryBlock.Create(outShape, '');
       TQNNSingleOPS.QNNBroadcastCombine(dst, src, ref, src.shape, ref.shape, OpCallback, outShape);
     end;
@@ -2076,8 +2093,8 @@ begin
   metrics.start(opCopy);
   {$endif}
   if N<0 then N := min(dst.size, src.size);
-  assert(src.offset+N <= src.Size, 'ERROR [QNNCopy] : N is out of source tesnor bounds');
-  assert(dst.offset+N <= dst.size, 'ERROR [QNNCopy] : N is out of destination tesnor bounds');
+  assert(src.offset+N <= src.Size, 'ERROR [QNNCopy] : N is out of source tensor bounds');
+  assert(dst.offset+N <= dst.size, 'ERROR [QNNCopy] : N is out of destination tensor bounds');
   case dst.DataType of
     dtF32 :
       TQNNSingleOPS.QNNCopy(dst, src, N);
@@ -2094,8 +2111,8 @@ begin
   {$if defined(USE_PROFILING)}
   metrics.start(opCopyStrided);
   {$endif}
-  assert(src.offset+N*srcStride <= src.Size, 'ERROR [QNNCopyStrided] : N is out of source tesnor bounds');
-  assert(dst.offset+N*dstStride <= dst.size, 'ERROR [QNNCopyStrided] : N is out of destination tesnor bounds');
+  assert(src.offset+N*srcStride <= src.Size, 'ERROR [QNNCopyStrided] : N is out of source tensor bounds');
+  assert(dst.offset+N*dstStride <= dst.size, 'ERROR [QNNCopyStrided] : N is out of destination tensor bounds');
   case dst.DataType of
     dtF32 :
       TQNNSingleOPS.QNNCopyStrided(dst, dstStride, src, srcStride, N);
@@ -2112,7 +2129,7 @@ begin
   {$if defined(USE_PROFILING)}
   metrics.start(opFill);
   {$endif}
-  assert(dst.offset+N*stride <= dst.size, 'ERROR [QNNFill] : N is out of destination tesnor bounds');
+  assert(dst.offset+N*stride <= dst.size, 'ERROR [QNNFill] : N is out of destination tensor bounds');
   case dst.DataType of
     dtF32 :
       TQNNSingleOPS.QNNFill(dst, val, N, stride);

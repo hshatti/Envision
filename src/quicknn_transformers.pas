@@ -2441,17 +2441,20 @@ begin
 
     (* LayerNorm (no affine) -> scale *)
     normed := TMemoryBlock.Create([seq, dim], 'ZI_FINAL_NORMED');
-    for s := 0 to seq-1 do begin
-        //xr := src + s * dim;
-        //nr := normed + s * dim;
 
-        (* Compute mean and variance *)
-        //mean := QNNMean(dim, xr);
-        //variance := QNNVariance(dim, xr, mean);
-        //inv_std = 1.0 / sqrt(variance + 1e-6); (* Final LayerNorm uses 1e-6 *)
-        //QNNFusedBiasMulScale(nr, xr, scale, -mean, inv_std, dim);
-        QNNNorm(dim, normed + s*dim, src + s*dim, scale)
-    end;
+    //for s := 0 to seq-1 do begin
+    //    //xr := src + s * dim;
+    //    //nr := normed + s * dim;
+    //
+    //    (* Compute mean and variance *)
+    //    //mean := QNNMean(dim, xr);
+    //    //variance := QNNVariance(dim, xr, mean);
+    //    //inv_std = 1.0 / sqrt(variance + 1e-6); (* Final LayerNorm uses 1e-6 *)
+    //    //QNNFusedBiasMulScale(nr, xr, scale, -mean, inv_std, dim);
+    //    QNNNorm(dim, normed + s*dim, src + s*dim, scale)
+    //end;
+
+    QNNNormRows(normed, src, scale, seq, dim);
 
     (* Linear projection: dim -> out_dim *)
     QNNMatMulNT(dst, normed, final_layer.linear_weight, seq, dim, out_dim);

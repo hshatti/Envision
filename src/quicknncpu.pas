@@ -181,10 +181,11 @@ type
     class procedure QNNConv2d( const dst, src, weights, bias:PSingle;
                           const in_ch, out_ch, H, W, kH, kW, stride, padding:longint; const batch:longint =1);
 
-    class procedure QNNNorm(const N:longint; const dst, src:PSingle; const weights:PSingle = nil; const stride:longint = 1);      overload;
-
+    class procedure QNNNorm(const N:longint; const dst, src:PSingle; const weights:PSingle = nil ; const stride:longint = 1; const isPopulation:boolean = true);      overload;
+    class procedure QNNNormRows(const dst, src, weights:PSingle; const rows, dim: integer; const isPopulation:boolean = true);      overload;
+    class procedure QNNMeansVars(const src, means, vars:PSingle; const rows, dim: integer; const isPopulation:boolean = true);      overload;
     class procedure QNNRMSNorm(const N:longint; const dst, src:PSingle; const weights:PSingle = nil; const stride:longint = 1);   overload;
-    class procedure QNNRMSNormRows(const dst, src, weight:PSingle; const rows, dim: integer); overload;
+    class procedure QNNRMSNormRows(const dst, src, weights:PSingle; const rows, dim: integer); overload;
     class procedure QNNTanh(const dst:PSingle; const N:longint);
 
     class procedure QNNQKRMSNorm(const Q, K, QWeights, KWeights:PSingle; const seq, heads, headDim:longint); overload;
@@ -1994,7 +1995,7 @@ begin
   i2c_ext := procedure(idx: IntPtr; ptr: Pointer)
   {$endif}
   var
-    kernel_row, kernel_col, output_col, output_row, input_row, input_col, i: NativeInt;
+    kernel_row, kernel_col, output_col, output_row, input_row, input_col, i, first, last: NativeInt;
     d_im, d_col: PSingle;
   begin
     d_im := im + imOffset + channel_size * idx;
@@ -2007,18 +2008,18 @@ begin
           for output_row := 0 to output_h - 1 do  begin
             if (NativeUInt(input_row) < NativeUInt(aHeight)) then begin
               input_col := -padWidth{temp} + kernel_col * dilationX;
-              if (strideX=1) {and (dilationX=1)} then begin
-                //fillchar(d_col[0], output_w*SizeOf(d_col^), #0);
-                move(d_im[input_row*aWidth + ord(input_col>=0)*input_col], d_col[ord(input_col<0)*abs(input_col)], (output_w-abs(input_col))*sizeof(d_col^));
-              end
+              FillChar(d_col^, output_w*SizeOf(Single), #0);
+              first := 0;
+              if input_col < 0 then
+                  first := (-input_col + strideX - 1) div strideX;
+              if (aWidth-1 >= input_col) then
+                  last := min(output_w-1, (aWidth-1-input_col) div strideX)
               else
-                for output_col:=0 to output_w-1 do  begin
-                  i := output_col*strideX + input_col;
-                  d_col[output_col] := ord(NativeUInt(i) < NativeUInt(aWidth))*d_im[input_row*aWidth + i];
-                end; // or use the following (UnOptimized)
-            end
-            else
-              //fillchar(d_col^, output_w*SizeOf(d_col^), #0)
+                  last := -1;
+              if (last >= first) then
+                QNNCopyStrided(d_col + first, 1, d_im + input_row*aWidth + first*strideX + input_col, strideX, last-first+1);
+            end else
+              //FillChar(d_col^, output_w*SizeOf(Single), #0)
               ;
             Inc(d_col, output_w);
             Inc(input_row, strideY);
@@ -2087,10 +2088,11 @@ begin
       mt);
 end;
 
-{$define USE_IM2Col}
+{.$define USE_IM2Col}
 class procedure TQNNSingleOPS.QNNConv2d(const dst, src, weights, bias: PSingle; const in_ch,
   out_ch, H, W, kH, kW, stride, padding: longint; const batch: longint);
 const MAX_COL_SIZE = 256 * 1024 * 1024;
+  DILATION = 1;
 var
   outW, outH, kSize, imColSize, filters, outImgSize
   , k, inVolume, b, c, strideA, strideB, strideC: integer;
@@ -2103,15 +2105,15 @@ var
   SS, WW, DD : PSingle;
 begin
   SS := src; WW := weights; DD := dst;
-  oc := idx div out_ch;
+  oc := idx div outH;
   oh := idx mod outH;
   for ow := 0 to outW-1 do begin
       if assigned(bias) then sum := bias[oc] else sum := 0.0;
       for ic := 0 to in_ch-1 do
           for kernel_row := 0 to kH-1 do
               for kernel_col := 0 to KW-1 do begin
-                  ih := oh * stride - padding + kernel_row;
-                  iw := ow * stride - padding + kernel_col;
+                  ih := oh * stride - padding + kernel_row*dilation;
+                  iw := ow * stride - padding + kernel_col*dilation;
 
                   if (ih >= 0) and (ih < H) and (iw >= 0) and (iw < W) then begin
                       in_idx := b * in_ch * H * W + ic * H * W + ih * W + iw;
@@ -2128,20 +2130,20 @@ end;
 var
   i:longint;
 {$else}
-    col_size, {max_col_size, }tile_col_size, row_size: IntPtr;
+    col_size, {max_col_size, tile_col_size,} row_size: IntPtr;
     col, col2: TMemoryBlock;
     col_ptr, in_b, out_b, out_tile, out_ch_ptr: PSingle;
     tile_rows, tile_start, tile_end, tile_h, tile_pixels,
       col_row, ic, kernel_row, kernel_col, oh, ow, ih, iw, {col_idx, }oc, i, outSpatial,
-      input_col: longint;
+      input_col, first, last: longint;
     b_val: single;
 {$endif}
 begin
   assert(assigned(dst) and assigned(src) and assigned(weights), 'ERROR : dst, src and weights must be assigned');
 
+  outH := (H + 2 * padding - (kH-1)*dilation - 1) div stride + 1;
+  outW := (W + 2 * padding - (kW-1)*dilation - 1) div stride + 1;
 {$if defined(USE_NAIVE)}
-  outH := (H + 2 * padding - kH) div stride + 1;
-  outW := (W + 2 * padding - kW) div stride + 1;
   // Naive implementation with threadings (fallback)
   for b := 0 to batch-1 do
     {$ifdef USE_MULTITHREADING}
@@ -2172,8 +2174,7 @@ begin
               //end;
   exit;
 {$else}
-    outH := (H + 2 * padding - kH) div stride + 1;
-    outW := (W + 2 * padding - kW) div stride + 1;
+    assert ((outH > 0) and (outW > 0), '[Conv2d] Invalid argments');
     outSpatial := outH*outW;
     col_size := in_ch * kH * kW * outH * outW;
 
@@ -2186,10 +2187,10 @@ begin
             if tile_rows < 1 then
                 tile_rows := 1
         end;
-    tile_col_size := in_ch * kH * kW * tile_rows * outW;
+    //tile_col_size := in_ch * kH * kW * tile_rows * outW;
     {$else}
     {$endif}
-    if KH*KW<>1 then
+    if (KH*KW<>1) or ((stride<>1) or (padding<>0) or (tile_rows<>outH)) then
        col := TMemoryBlock.Create([in_ch, kH, kW, tile_rows, outW], 'IM2COL '+ TGUID.NewGuid.ToString());
       //col2 := TMemoryBlock.Create([in_ch, kH, kW, tile_rows, outW]);
 
@@ -2204,41 +2205,37 @@ begin
           tile_h := tile_end-tile_start;
           tile_pixels := tile_h * outW;
           col_row := 0;
-          if KH*KW=1 then // if pointwise conv
-            col.assignPtr(in_b, [in_ch, kH, kW, tile_rows, outW])
-          else
           {$if defined(USE_IM2COL)}
+          if (KH*KW=1) and (stride=1) and (padding=0) and (tile_rows=outH) then
+            col.assignPtr(in_b, [in_ch, kH, kW, tile_rows, outW])   // zero-copy view (original shortcut)
+          else
             QNNIm2Col(in_ch, H, W, KH, KW, padding, padding, stride, stride, 1, 1, in_b, col);
           {$else}
+          if (KH*KW=1) and (stride=1) and (padding=0) and (tile_rows=outH) then
+            col.assignPtr(in_b, [in_ch, kH, kW, tile_rows, outW])   // zero-copy view (original shortcut)
+          else
             for ic := 0 to in_ch -1 do
               for kernel_row := 0 to kH -1 do
                 for kernel_col := 0 to kW -1 do begin
                   for oh := tile_start to tile_end -1 do begin
                     ih := oh * stride + kernel_row - padding;
                     //col_idx := col_row * tile_pixels+(oh-tile_start) * outW;
+                    ih := oh * stride + kernel_row*dilation - padding;
                     col_ptr := col + (col_row * tile_pixels+(oh-tile_start) * outW);
-                    input_col := kernel_col - padding;
-                    if (longword(ih) < longword(H)) then
-                      if stride=1 then begin
+                    if (longword(ih) < longword(H)) then begin
                         FillChar(col_ptr[0], outW*sizeof(Single), #0);
-                        move(in_b[ic*H*W + ih*W + ord(input_col>=0)*input_col], col_ptr[ord(input_col<0)*abs(input_col)], (outW-abs(input_col))*sizeof(Single))
-                        //for ow := 0 to outW -1 do begin
-                        //  iw := ow -padding + kernel_col;
-                        //  if (longword(iw) < longword(W)) then
-                        //    col_ptr[ow] := in_b[ic * H * W+ih * W+iw]
-                        //  //else
-                        //  //  col_ptr[ow] := 0.0
-                        //end
-                      end else
-                        for ow := 0 to outW -1 do begin
-                          iw := ow * stride  - padding+kernel_col;
-                          if (longword(iw) < longword(W)) then
-                            col_ptr[ow] := in_b[ic * H * W+ih * W+iw]
-                          else
-                            col_ptr[ow] := 0.0
-                        end
-                    else
-                      FillChar(col_ptr[0], outW*sizeof(Single), #0);
+                        input_col := kernel_col*dilation - padding;
+                        first := 0;
+                        if input_col < 0 then
+                            first := (-input_col + stride - 1) div stride;
+                        if (W-1 >= input_col) then
+                            last := min(outW-1, (W-1-input_col) div stride)
+                        else
+                            last := -1;
+                        if (last >= first) then
+                            QNNCopyStrided(col_ptr + first, 1, in_b + ic*H*W + ih*W + first*stride + input_col, stride, last-first+1);  // [NEW] one path for all stride/dilation; move internally when stride=1
+                    end else                                            // [DEL] replaced: old stride=1 clamped-move fast path AND the per-element ow loop (with its commented references)
+                        FillChar(col_ptr[0], outW*sizeof(Single), #0);
                   end;
                   inc(col_row)
                 end;
@@ -2264,13 +2261,15 @@ begin
 {$endif}
 end;
 
-class procedure TQNNSingleOPS.QNNNorm(const N: longint; const dst, src: PSingle; const weights: PSingle; const stride: longint);
+class procedure TQNNSingleOPS.QNNNorm(const N: longint; const dst,
+  src: PSingle; const weights: PSingle; const stride: longint;
+  const isPopulation: boolean);
 var
   mean, invStdDev: Single;
   i:longint;
 begin
   mean := QNNMean(N, src, stride);
-  invStdDev := 1/sqrt(QNNVariance(N, src, mean, stride) + EPSILON);
+  invStdDev := 1/sqrt(QNNVariance(N, src, mean, stride, isPopulation) + EPSILON);
   if assigned(weights) then
     if stride=1 then
       QNNFusedBiasMulScale(dst, src, weights, -mean, invStdDev, N)
@@ -2287,6 +2286,37 @@ begin
     else
       for i:=0 to N-1 do
         dst[i*stride] := (src[i*stride]-mean)*invStdDev
+end;
+
+class procedure TQNNSingleOPS.QNNNormRows(const dst, src, weights: PSingle;
+  const rows, dim: integer; const isPopulation: boolean);
+var r: longint;
+begin
+  for r :=0 to rows-1 do
+      QNNNorm(dim, dst + r*dim, src + r*dim, weights, 1, isPopulation);
+end;
+
+class procedure TQNNSingleOPS.QNNMeansVars(const src, means, vars: PSingle;
+  const rows, dim: integer; const isPopulation: boolean);
+const batch = 1;
+var
+  b, r, idx : longint;
+  s, v : single;
+begin
+  for r:=0 to rows-1 do begin
+    s := 0;
+    for b:=0 to batch-1 do begin
+      s := s + QNNSum(dim, src + (b*rows + r)*dim, 1);
+    end;
+    s := s / (batch*dim);
+    means[r] := s;
+
+    v := 0;
+    for b:=0 to batch-1 do begin
+      v := v + QNNVariance(dim, src + (b*rows + r)*dim, s, 1, isPopulation);
+    end;
+    vars[r] := v;
+  end;
 end;
 
 class procedure TQNNSingleOPS.QNNRMSNorm(const N: longint; const dst, src: PSingle; const weights: PSingle; const stride: longint);
@@ -2317,7 +2347,7 @@ begin
 
 end;
 
-class procedure TQNNSingleOPS.QNNRMSNormRows(const dst, src, weight: PSingle; const rows, dim: integer);
+class procedure TQNNSingleOPS.QNNRMSNormRows(const dst, src, weights: PSingle; const rows, dim: integer);
 var
    r
    //, i
@@ -2327,7 +2357,7 @@ var
 begin
   // todo RMS_NORM Simdify
   for r :=0 to rows-1 do
-      QNNRMSNorm(dim, dst + r*dim, src + r*dim, weight, 1);
+      QNNRMSNorm(dim, dst + r*dim, src + r*dim, weights, 1);
 
 end;
 
@@ -2742,7 +2772,7 @@ begin
         begin
             q_row := Q   + i*head_dim;
             o_row := dst + i*head_dim;
-            max_score := -1;
+            max_score := 0.0;
             sum_exp := 0.0;
             QNNFill(o_row, 0, head_dim);
             //for d := 0 to head_dim -1 do
@@ -2776,8 +2806,10 @@ begin
                             //    o_row[d] := o_row[d] + (weight * v_row[d])
                         end
                 end;
-            inv_sum := single(1.0) / sum_exp;
-            cblas_scal(head_dim, inv_sum, o_row, 1);
+            if sum_exp > 0 then begin
+              inv_sum := single(1.0) / sum_exp;
+              cblas_scal(head_dim, inv_sum, o_row, 1);
+            end;
             //for d := 0 to head_dim -1 do
             //    o_row[d] := o_row[d] * inv_sum
         end
@@ -2850,7 +2882,8 @@ begin
                     new_max := tile_max
                 else
                     new_max := old_max;
-                if old_max > -1 then begin
+                //if old_max > -1 then begin
+                if (sum_exps[i] > 0) and (new_max <> old_max) then begin
                     correction := fast_exp(old_max-new_max);
                     //correction := exp(old_max-new_max);
                     sum_exps[i] := sum_exps[i] * correction;
@@ -2874,7 +2907,8 @@ begin
         k_start := k_start + k_tile_size
     end;
     for i := 0 to seq_q -1 do  begin
-        cblas_scal(head_dim, single(1.0)/sum_exps[i], dst+i*head_dim, 1);
+         if sum_exps[i] > 0 then
+           cblas_scal(head_dim, single(1.0)/sum_exps[i], dst+i*head_dim, 1);
         //inv_sum := 1.0 / sum_exps[i];
         //o_row := dst+i * head_dim;
         //for d := 0 to head_dim -1 do
@@ -2904,10 +2938,6 @@ var
 
     //scores : PSingle;
 begin
-  //tile_scores := PSingle(malloc(q_tile_size * k_tile_size * sizeof(float)));
-  hidden := heads * head_dim;
-  if length(workspace) < 2*head_dim*(seq_k+seq_q) then
-    setLength(workspace, 2*head_dim*(seq_k+seq_q));
 
 (*
   scores := pointer(workspace);
@@ -2937,8 +2967,14 @@ begin
   end;
   exit;
 *)
+  //tile_scores := PSingle(malloc(q_tile_size * k_tile_size * sizeof(float)));
+  hidden := heads * head_dim;
+  //if length(workspace) < 2*head_dim*(seq_k+seq_q) then
+  //    setLength(workspace, 2*head_dim*(seq_k+seq_q));
+  if length(workspace) < 2*head_dim*(seq_k+seq_q) + 2*seq_q then
+      setLength(workspace, 2*head_dim*(seq_k+seq_q) + 2*seq_q);
 
-  off :=0;
+  off := 2*seq_q;   // [0..2*seq_q) is reserved for QNNFlashAttentionHeadTiled's max_scores/sum_exps
   Q_contig   := @workspace[off]; inc(off, seq_q*head_dim);
   K_contig   := @workspace[off]; inc(off, seq_k*head_dim);
   V_contig   := @workspace[off]; inc(off, seq_k*head_dim);
@@ -4263,6 +4299,8 @@ var i: integer;
 begin
   if dstStride*srcStride=1 then
     move(src^, dst^, N*sizeOf(Single))
+  else if dstStride=1 then
+    for i:=0 to N-1 do dst[i]:=src[i*srcStride]
   else
     for i:=0 to N-1 do dst[i*dstStride]:=src[i*srcStride]
 end;
@@ -4675,7 +4713,7 @@ initialization
   {$endif}
   randomize;
 
-  {$ifdef TEST_GEM_CPU}
+  {$ifdef TEST_GEMM_CPU}
  //for GEMM tesing
   randomize;
   A := TMemoryBlock.create([M,K], 'A');

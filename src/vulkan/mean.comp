@@ -1,0 +1,40 @@
+#version 450
+#include "ntypes.glsl"
+
+layout(local_size_x = LOCAL_THREADS) in;
+
+layout (push_constant) uniform Params{ 
+  uint N;
+  uint blocksize;
+  uint batch;
+  uint offset;
+};
+
+layout (binding = 0)           buffer ABuffer { nfloat src[]; };
+layout (binding = 1)           buffer CBuffer { nfloat means[]; };
+
+shared nfloat local[LOCAL_SIZE];
+
+void main(){
+
+    uint id = gl_LocalInvocationID.x;                                            
+    local[id] = nfloat(0);                                                          
+    uint filt = gl_WorkGroupID.x;                                               
+    uint i, j;                                                              
+    for(j = 0; j < batch; ++j){                                            
+        for(i = offset; i < blocksize+offset; i += LOCAL_SIZE){                              
+            uint index = j*blocksize*N + filt*blocksize + i + id;
+            local[id] += (i+id < blocksize) ? src[index] : nfloat(0);             
+        }                                                                   
+    }                                                                       
+    barrier();
+    if(id == 0){                                                            
+        float mean_tmp = 0;                                                 
+        for(i = 0; i < LOCAL_SIZE; ++i){
+            mean_tmp += local[i];                                           
+        }                                                                   
+        mean_tmp /= blocksize * batch;                                     
+        means[filt] = nfloat(mean_tmp);                                           
+    }                                                                      
+}                                                                           
+                           

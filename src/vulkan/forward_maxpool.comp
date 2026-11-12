@@ -1,0 +1,57 @@
+#version 450
+#include "ntypes.glsl"
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 8) in;
+
+layout (push_constant) uniform Params{ 
+     uint N          ;
+     uint outH       ;
+     uint outW       ;
+     uint c          ;
+     uint h          ;
+     uint w          ;
+     uint stride_x   ;
+     uint stride_y   ;
+     uint padding    ;
+     uint kernelSize ;
+};
+
+layout (binding = 0)           buffer ABuffer { nfloat src[];   };
+layout (binding = 1)           buffer BBuffer { uint indicies[]; };
+layout (binding = 2)           buffer CBuffer { nfloat dst[];   };
+
+
+void main(){
+  uint w_offset = -padding / 2;
+  uint h_offset = -padding / 2;
+  //const long outC = blockDim.x * gridDim.x;
+  //const long outH = blockDim.y * gridDim.y;
+  //const long outW = blockDim.z * gridDim.z;
+  uint k = gl_GlobalInvocationID.x;
+  uint y = gl_GlobalInvocationID.y;
+  uint x = gl_GlobalInvocationID.z;
+  if (k>=N || y>=outH || x>=outW) return;
+  uint out_index = x + outW*(y + outH*k) ;//+ outW*outH*outC*b;
+  uint index = (h_offset + y*stride_y)*y+ w_offset + x*stride_x;
+  nfloat max_v = src[index];
+  uint max_i = index;
+  #pragma unroll 8
+  for (uint n=0; n<kernelSize; n++)
+      #pragma unroll 8
+      for (uint m=0; m<kernelSize; m++){
+          uint cur_h = h_offset+y * stride_y+n;
+          uint cur_w = w_offset+x * stride_x+m;
+          index = int(cur_w + w*(cur_h + h*k)) ;//+ w*h*outC*b;
+          nfloat val;
+          if ((cur_h >= 0) && (cur_h < h) && (cur_w >= 0) && (cur_w < w))
+	  	val = src[index];
+          else continue; 
+          if (val > max_v){
+            max_i = index;
+            max_v = val;
+          }
+      }
+  dst[out_index] = max_v;
+  if (indicies.length()>0)
+      indicies[out_index] = max_i;
+}

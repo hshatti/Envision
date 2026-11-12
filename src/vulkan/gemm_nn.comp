@@ -1,0 +1,175 @@
+// #extension GL_ARB_shading_language_include : enable
+#version 450
+
+#include "ntypes.glsl"
+
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
+
+layout (push_constant) uniform Params{ 
+  uint M; uint N; uint K;
+  float ALPHA; 
+  int aOffset; uint lda; 
+  int bOffset; uint ldb; 
+  float BETA;
+  int cOffset; uint ldc;
+};
+
+layout (binding = 0) readonly  buffer ABuffer { nfloat A[]; };
+layout (binding = 1) readonly  buffer BBuffer { nfloat B[]; };
+layout (binding = 2)           buffer CBuffer { nfloat C[]; };
+
+
+void main() {
+// naive gemmm
+
+    const uint globalRow = gl_GlobalInvocationID.x*lda; // Row ID of C (0..M)
+    const uint globalCol = gl_GlobalInvocationID.y; // Col ID of C (0..N)
+    const uint globalC   = gl_GlobalInvocationID.x*ldc; 
+
+    if (gl_GlobalInvocationID.x < M && gl_GlobalInvocationID.y < N) {
+
+      C[cOffset + globalC + gl_GlobalInvocationID.y] = nfloat(C[cOffset + globalC + gl_GlobalInvocationID.y] * BETA);
+
+      nfloat acc = nfloat(0.0);
+    
+    //#pragma unroll 8
+      for (int k=0; k<K; k++)
+        acc += A[aOffset + globalRow + k]*B[bOffset + k*ldb + globalCol];
+      C[cOffset + globalC + gl_GlobalInvocationID.y] += nfloat(acc * ALPHA);
+   }
+}
+
+/*
+#include "ntypes.glsl"
+
+// ============================================================================
+// Register-blocked, double-buffered, shared-memory tiled NN GEMM.
+//   C[M x N] = ALPHA * A[M x K] * B[K x N] + BETA * C[M x N]
+//   A row-major (lda), B row-major (ldb), C row-major (ldc)
+//
+// Workgroup = (16,16,1) = 256 threads. Each thread owns a TM x TN = 4x8 block of
+// C (held in 8 vec4 accumulators => registers, no dynamic indexing). One
+// workgroup produces a TILE_M x TILE_N = 64x128 C tile. K streams through two
+// shared A/B panel buffers so the next panel loads while the current one is
+// consumed (one barrier per K-step instead of two).
+//
+// glslc ignores #pragma unroll / [[unroll]], so all per-thread state is written
+// with compile-time-constant indices (named vec4 / scalars) to avoid Function
+// arrays that drivers spill to scratch memory.
+//
+// Dispatch: groups.x = ceil(M/64), groups.y = ceil(N/128), groups.z = 1
+// ============================================================================
+#define GEMM_TILED
+#include "gemm.glsl"
+
+#define WG_X   16u                      // threads along tile x (columns)
+#define WG_Y   16u                      // threads along tile y (rows)
+#define TM     4u                       // C rows per thread
+#define TN     8u                       // C cols per thread (2 x vec4)
+#define TILE_M (WG_Y * TM)              // 64 C rows per workgroup
+#define TILE_N (WG_X * TN)              // 128 C cols per workgroup
+#define TILE_K 16u                      // K block depth
+#define AACOUNT (TILE_M * TILE_K)       // A panel elements = 1024
+#define BCOUNT  (TILE_K * TILE_N)       // B panel elements = 2048
+
+shared nfloat A_sm[2u * AACOUNT];       // two A panel buffers (double buffered)
+shared nfloat B_sm[2u * BCOUNT];        // two B panel buffers (double buffered)
+
+// cooperative global -> shared load of an A panel [TILE_M][TILE_K]
+#define LOAD_A(buf, row0, k0) \
+    for (uint i = tid; i < AACOUNT; i += nThreads) { \
+        const uint r = i / TILE_K; \
+        const uint c = i % TILE_K; \
+        const uint gr = (row0) + r; \
+        const uint gc = (k0) + c; \
+        A_sm[(buf) * AACOUNT + i] = (gr < M && gc < K) ? A[aOffset + gr * lda + gc] : nfloat(0); \
+    }
+
+// cooperative global -> shared load of a B panel [TILE_K][TILE_N]
+#define LOAD_B(buf, col0, k0) \
+    for (uint i = tid; i < BCOUNT; i += nThreads) { \
+        const uint kk = i / TILE_N; \
+        const uint c = i % TILE_N; \
+        const uint gr = (k0) + kk; \
+        const uint gc = (col0) + c; \
+        B_sm[(buf) * BCOUNT + i] = (gr < K && gc < N) ? B[bOffset + gr * ldb + gc] : nfloat(0); \
+    }
+
+// consume one panel: 4 scalar A loads + 2 vec4 B loads feed 8 vec4 FMAs per kk
+#define COMPUTE(buf) { \
+    const uint ab = (buf) * AACOUNT; \
+    const uint bb = (buf) * BCOUNT; \
+    for (uint kk = 0u; kk < TILE_K; kk++) { \
+        const float a0 = float(A_sm[ab + (m0 + 0u) * TILE_K + kk]); \
+        const float a1 = float(A_sm[ab + (m0 + 1u) * TILE_K + kk]); \
+        const float a2 = float(A_sm[ab + (m0 + 2u) * TILE_K + kk]); \
+        const float a3 = float(A_sm[ab + (m0 + 3u) * TILE_K + kk]); \
+        const vec4 bL = vec4(B_sm[bb + kk * TILE_N + n0 + 0u], B_sm[bb + kk * TILE_N + n0 + 1u], \
+                             B_sm[bb + kk * TILE_N + n0 + 2u], B_sm[bb + kk * TILE_N + n0 + 3u]); \
+        const vec4 bH = vec4(B_sm[bb + kk * TILE_N + n0 + 4u], B_sm[bb + kk * TILE_N + n0 + 5u], \
+                             B_sm[bb + kk * TILE_N + n0 + 6u], B_sm[bb + kk * TILE_N + n0 + 7u]); \
+        accL0 += a0 * bL; accH0 += a0 * bH; \
+        accL1 += a1 * bL; accH1 += a1 * bH; \
+        accL2 += a2 * bL; accH2 += a2 * bH; \
+        accL3 += a3 * bL; accH3 += a3 * bH; \
+    } \
+}
+
+// C write for a row of the block (BETA==0 skips the C read)
+#define BLEND(v, idx) ((BETA == 0.0) ? nfloat(ALPHA * (v)) : nfloat(BETA * float(C[(idx)]) + ALPHA * (v)))
+#define STORE_ROW(i, accL, accH) { \
+    const uint gr = tileRow0 + m0 + (i); \
+    if (gr < M) { \
+        const uint cb = cOffset + gr * ldc + tileCol0 + n0; \
+        if (tileCol0 + n0 + 0u < N) C[cb + 0u] = BLEND((accL).x, cb + 0u); \
+        if (tileCol0 + n0 + 1u < N) C[cb + 1u] = BLEND((accL).y, cb + 1u); \
+        if (tileCol0 + n0 + 2u < N) C[cb + 2u] = BLEND((accL).z, cb + 2u); \
+        if (tileCol0 + n0 + 3u < N) C[cb + 3u] = BLEND((accL).w, cb + 3u); \
+        if (tileCol0 + n0 + 4u < N) C[cb + 4u] = BLEND((accH).x, cb + 4u); \
+        if (tileCol0 + n0 + 5u < N) C[cb + 5u] = BLEND((accH).y, cb + 5u); \
+        if (tileCol0 + n0 + 6u < N) C[cb + 6u] = BLEND((accH).z, cb + 6u); \
+        if (tileCol0 + n0 + 7u < N) C[cb + 7u] = BLEND((accH).w, cb + 7u); \
+    } \
+}
+
+void main() {
+    const uint tx = gl_LocalInvocationID.x;             // 0..15 : column thread
+    const uint ty = gl_LocalInvocationID.y;             // 0..15 : row thread
+    const uint tid = ty * WG_X + tx;                     // 0..255 : flat load index
+    const uint nThreads = WG_X * WG_Y;
+
+    const uint tileRow0 = gl_WorkGroupID.x * TILE_M;     // first C row handled here
+    const uint tileCol0 = gl_WorkGroupID.y * TILE_N;     // first C col handled here
+
+    const uint m0 = ty * TM;                             // this thread's first C row
+    const uint n0 = tx * TN;                             // this thread's first C col
+
+    // per-thread accumulators (named vec4 => registers)
+    vec4 accL0 = vec4(0.0), accH0 = vec4(0.0);
+    vec4 accL1 = vec4(0.0), accH1 = vec4(0.0);
+    vec4 accL2 = vec4(0.0), accH2 = vec4(0.0);
+    vec4 accL3 = vec4(0.0), accH3 = vec4(0.0);
+
+    const uint KT = (K + TILE_K - 1u) / TILE_K;
+
+    // prologue: fill buffer 0
+    LOAD_A(0u, tileRow0, 0u);
+    LOAD_B(0u, tileCol0, 0u);
+
+    for (uint t = 0u; t < KT; t++) {
+        const uint buf = t & 1u;
+        barrier(); // buffer[buf] is ready and the previous compute is finished
+        if (t + 1u < KT) {
+            LOAD_A(1u - buf, tileRow0, (t + 1u) * TILE_K); // overlaps compute below
+            LOAD_B(1u - buf, tileCol0, (t + 1u) * TILE_K);
+        }
+        COMPUTE(buf);
+    }
+
+    // ---- write the C sub-tile (guarded; BETA==0 does not read C) ----
+    STORE_ROW(0u, accL0, accH0);
+    STORE_ROW(1u, accL1, accH1);
+    STORE_ROW(2u, accL2, accH2);
+    STORE_ROW(3u, accL3, accH3);
+}
+*/

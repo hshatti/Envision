@@ -1,0 +1,40 @@
+#version 450
+#include "ntypes.glsl"
+
+layout(local_size_x = 16, local_size_y = 8, local_size_z = 8) in;
+
+layout (push_constant) uniform Params{ 
+	uint N;
+        uint blockSize;
+        uint groups;
+        uint offset;
+      };
+
+layout (binding = 0)           buffer ABuffer { nfloat x[]; };
+layout (binding = 1)           buffer BBuffer { nfloat means[]; };
+layout (binding = 2)           buffer CBuffer { nfloat vars[]; };
+layout (binding = 3)           buffer DBuffer { nfloat means_delta[]; };
+layout (binding = 4)           buffer EBuffer { nfloat vars_delta[]; };
+layout (binding = 5)           buffer FBuffer { nfloat delta[]; };
+
+void main(){
+	const uint j = gl_GlobalInvocationID.z;
+	if (j>=groups) return;
+	const uint i = gl_GlobalInvocationID.x;
+	if (i>=N) return;
+	const uint k = gl_GlobalInvocationID.y;
+	if (k>=blockSize) return; 
+	const uint batchsize = blockSize * groups;                                
+	const uint index = (i + j*N) * blockSize +k;
+	#ifdef QUANTIZE_OPS
+	delta[index + offset] = nfloat(
+	  	float(delta[index]) / (sqrt(max(float(vars[i]), EPSILON))) +
+  		//delta[index] / (sqrt(vars[i])) +
+  		float(2.0 * vars_delta[i] * (x[index + offset] - means[i]) + means_delta[i]) / batchsize);
+  	#else
+	delta[index + offset] =
+	  	delta[index] / (sqrt(max(vars[i], nfloat(EPSILON)))) +
+  		//delta[index] / (sqrt(vars[i])) +
+  		(nfloat(2.0) * vars_delta[i] * (x[index + offset] - means[i]) + means_delta[i]) / nfloat(batchsize);
+        #endif
+}

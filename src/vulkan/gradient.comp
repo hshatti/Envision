@@ -1,0 +1,229 @@
+#version 450
+
+#include "ntypes.glsl"
+
+#include "activations.glsl"
+
+/*func */
+nfloat lhtan_gradient(const nfloat x)
+{
+    if ((x > 0.0) &&  (x < 1.0))
+      return nfloat(1);
+    return nfloat(0.001);
+}
+
+
+/*func */
+nfloat hardtan_gradient(const nfloat x)
+{
+    if ((x > -1.0) && (x < 1.0))
+      return nfloat(1);
+    return nfloat(0);
+}
+
+/*func */
+nfloat linear_gradient(const nfloat x)
+{
+    return nfloat(1);
+}
+
+/*func */
+nfloat logistic_gradient(const nfloat x)
+{
+    return from_float((1.0-x)*x);
+}
+
+/*func */
+nfloat loggy_gradient(const nfloat x)
+{
+    nfloat y = nfloat((x+1.0f)/2.0f);
+    return nfloat(2.0f*(1.0f-y)*y);
+}
+
+/*func */
+nfloat stair_gradient(const nfloat x)
+{
+    if (floor(to_float(x)) == to_float(x)) return nfloat(0);
+    return nfloat(1);
+}
+
+/*func */
+nfloat relu_gradient(const nfloat x)
+{
+    return nfloat(x>0.0?1:0);
+}
+
+/*func */
+nfloat relu6_gradient(const nfloat x)
+{
+    return nfloat((x>0.0) && (x<6.0)?1:0);
+}
+
+/*func */
+nfloat elu_gradient(const nfloat x)
+{
+    return nfloat((x >= 0.0?1.0:0.0) + (x < 0.0?1:0)*(x + 1.0));
+}
+
+/*func */
+nfloat selu_gradient(const nfloat x)
+{
+    return nfloat((x >= 0.0?1.0:0.0)*1.0507f + (x < 0.0?1.0:0.0)*(x + 1.0507f*1.6732f));
+}
+
+/*func */
+nfloat relie_gradient(const nfloat x)
+{
+    if (x>0.0) return nfloat(1);
+    else return nfloat(0.01);
+}
+
+/*func */
+nfloat ramp_gradient(const nfloat x)
+{
+    return nfloat((x>0.0?1:0) + 0.1);
+}
+
+/*func */
+nfloat leaky_gradient(const nfloat x)
+{
+    if (x>0.0) return nfloat(1);
+    else return nfloat(0.1);
+}
+
+/*func */
+nfloat tanh_gradient(const nfloat x)
+{
+    return nfloat(1.0f - x*x);
+}
+
+/*func */
+nfloat sech(const nfloat x)
+{
+    return from_float(2.0f / (exp(to_float(x)) + exp(-to_float(x))));
+}
+
+/*func */
+nfloat gelu_gradient(const nfloat x)
+{
+    nfloat x3 = x*x*x;
+    nfloat sec = nfloat(1.0/cosh(0.0356774*x3 + 0.797885*x));
+    return nfloat(0.5f*tanh(0.0356774*x3 + 0.797885*x) + (0.0535161*x3 + 0.398942*x) * sec*sec + 0.5) ;
+}
+
+/*func */
+nfloat plse_gradient(const nfloat x)
+{
+
+  if ((x < 0.0) || (x > 1.0))
+    return  nfloat(0.01);
+  else
+    return nfloat(0.125);
+}
+
+
+layout (push_constant) uniform Params{ 
+  uint N; 
+  uint offset; 
+  uint activation;
+};
+
+layout (binding = 0)           buffer ABuffer { nfloat x[]; };
+layout (binding = 1)           buffer BBuffer { nfloat delta[]; };
+
+/* NN op */
+ void main()
+{
+    uint i = gl_GlobalInvocationID.x;
+    if (i>=N) return;
+    i += offset;
+
+    switch (activation) {
+        case acLOGISTIC:
+          //for (i = 0; i<N;i++)
+              delta[i] *= logistic_gradient(x[i]);
+              break;
+        case acRELU:
+          //for (i = 0; i<N;i++)
+              delta[i] *= nfloat(x[i]>0.0);//relu_gradient(x[i]);
+              break;
+        case acRELU6:
+          //for (i = 0; i<N;i++)
+              delta[i] *= relu6_gradient(x[i]);
+              break;
+        case acRELIE:
+          //for (i = 0; i<N;i++)
+              delta[i] *= relie_gradient(x[i]);
+              break;
+        case acLINEAR:
+          //////for (i = 0; i<N;i++)
+          //    delta[i] *= linear_gradient(x[i])
+          //;
+              break;
+        case acRAMP:
+          //for (i = 0; i<N;i++)
+              delta[i] *= ramp_gradient(x[i]);
+              break;
+        case acTANH:
+          //for (i = 0; i<N;i++)
+              delta[i] *= tanh_gradient(x[i]);
+              break;
+        case acPLSE:
+          //for (i = 0; i<N;i++)
+              delta[i] *= plse_gradient(x[i]);
+              break;
+        case acREVLEAKY: case acLEAKY:
+          //for (i = 0; i<N;i++)
+              delta[i] *= leaky_gradient(x[i]);
+              break;
+        case acELU:
+          //for (i = 0; i<N;i++)
+              delta[i] *= elu_gradient(x[i]);
+              break;
+        case acLOGGY:
+          //for (i = 0; i<N;i++)
+              delta[i] *= loggy_gradient(x[i]);
+              break;
+        case acSTAIR:
+          //for (i = 0; i<N;i++)
+              delta[i] *= stair_gradient(x[i]);
+              break;
+        case acHARDTAN:
+          //for (i = 0; i<N;i++)
+              delta[i] *= hardtan_gradient(x[i]);
+              break;
+        case acLHTAN:
+          //for (i = 0; i<N;i++)
+              delta[i] *= lhtan_gradient(x[i]);
+              break;
+        case acSELU:
+          //for (i = 0; i<N;i++)
+              delta[i] *= selu_gradient(x[i]);
+              break;
+        case acGELU:
+          //for (i = 0; i<N;i++)
+              delta[i] *= gelu_gradient(x[i]);
+              break;
+    //   case acSWISH:
+    //               ;
+    //
+    //   case acMISH:
+    //               ;
+    //
+    //   case acHARD_MISH:
+    //               ;
+    //
+    //   case acNORM_CHAN:
+    //               ;
+    //
+    //   case acNORM_CHAN_SOFTMAX:
+    //               ;
+    //
+    //   case acNORM_CHAN_SOFTMAX_MAXVAL:
+    //
+    //    default:
+            //if (i==0) printf("[Gradient] : not Implemented %d\n", (int)a);
+	    ;
+    }
+
+}

@@ -1,0 +1,66 @@
+#version 450
+#include "ntypes.glsl"
+
+layout(local_size_x = LOCAL_THREADS) in;
+
+layout (push_constant) uniform Params{ 
+  uint dstSize;
+  uint blocksize;
+  uint batch;
+  uint isPopulation;
+  uint srcOffset;
+  uint dstOffset;
+};
+
+layout (binding = 0)           buffer ABuffer { nfloat src[]; };
+layout (binding = 1)           buffer BBuffer { nfloat means[]; };
+layout (binding = 2)           buffer CBuffer { nfloat vars[]; };
+
+shared nfloat localm[LOCAL_SIZE];
+shared nfloat localv[LOCAL_SIZE];
+float sqr(const float x) { return x*x; }
+
+void main(){
+
+    uint id = gl_LocalInvocationID.x;                                            
+    localm[id] = nfloat(0);                                                          
+    uint filt = gl_WorkGroupID.x;                                               
+    uint i, j;                                                              
+    for(j = 0; j < batch; ++j){                                            
+        for(i = 0; i < blocksize; i += LOCAL_SIZE){                              
+            uint index = j*blocksize*dstSize + filt*blocksize + i + id;
+            localm[id] += (i+id < blocksize) ? src[index+srcOffset] : nfloat(0);             
+        }                                                                   
+    }                                                                       
+    barrier();
+    
+    if(id == 0){                                                            
+        for(i = 1; i < LOCAL_SIZE; ++i){
+            localm[0] += localm[i];                                           
+        }                                
+        localm[0] = nfloat(localm[0] / nfloat(blocksize * batch));                                   
+        means[dstOffset+filt] = localm[0];                                           
+    }                                                                      
+
+    barrier();
+
+    nfloat mean = localm[0];
+
+    localv[id] = nfloat(0);
+    for(j = 0; j < batch; ++j){
+        for(i = 0; i < blocksize; i += LOCAL_SIZE){
+            uint index = j*blocksize*dstSize + filt*blocksize + i + id;
+            localv[id] += (i+id < blocksize) ? nfloat(sqr(src[index+srcOffset] - mean)) : nfloat(0);
+        }          
+    }                                                                                   
+    barrier();
+    
+    if(id == 0){                                                                        
+        for(i = 1; i < LOCAL_SIZE; ++i){
+            localv[0] += localv[i];
+        }                                                       
+        localv[0] /= nfloat(blocksize * batch - 1 + isPopulation);
+        vars[dstOffset+filt] = nfloat(localv[0]);
+    }      
+
+}                                                                           

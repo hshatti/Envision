@@ -1,0 +1,37 @@
+#version 450
+#include "ntypes.glsl"
+
+layout(local_size_x = 4, local_size_y = 16, local_size_z = 16) in;
+
+layout (push_constant) uniform Params{ 
+  uint N;
+  uint M;
+  uint K;
+  uint stride;
+  uint isForward;
+  float scale;
+  uint zero;
+};
+
+layout (binding = 0)           buffer ABuffer { nfloat src[]; };
+layout (binding = 1)           buffer BBuffer { nfloat dst[]; };
+
+
+void main(){
+   const uint c = gl_GlobalInvocationID.x;
+   if (c>=N) return;
+   const uint y = gl_GlobalInvocationID.y;
+   if (y>=M) return;
+   const uint x = gl_GlobalInvocationID.z;
+   if (x>=K) return;
+   const uint h = M/stride; //blockDim.y * gridDim.y/stride; // but why multiplying by stride (look at setWorkgroupSizes) and then dividing by it in the loop??
+   const uint w = K/stride; //blockDim.z * gridDim.z/stride; // but why multiplying by stride (look at setWorkgroupSizes) and then dividing by it in the loop??
+   const uint in_index   = (c*h + (y / stride))*w + x / stride;                                          
+   const uint out_index  = (c*h*stride + y)*stride*w + x;   // <-- why having to adjust by stride instead of remving it !!!
+   if (bool(isForward)){                                                                                                                            
+     dst[out_index] = nfloat(scale*src[in_index]);
+     return;
+   }
+   if (bool(zero)) src[in_index] = nfloat(0);                            
+   src[in_index] += nfloat(scale*dst[out_index]); // ok seems like, it''s because of trying to add adjust all input pixels in the stride a in here
+}

@@ -1,0 +1,26 @@
+#version 450
+#include "ntypes.glsl"
+
+layout(local_size_x = LOCAL_THREADS) in;
+
+layout (push_constant) uniform Params{ 
+  uint N; 
+  uint stride; 
+  uint offset;
+};
+
+layout (binding = 0)           buffer ABuffer { nfloat src[]; };
+layout (binding = 1)           buffer BBuffer { nfloat dst[]; };
+
+
+void main(){
+
+   const uint i = gl_GlobalInvocationID.x;
+   if(i>=N) return;
+   #ifdef QUANTIZE_OPS
+   dst[i*stride + offset] = nfloat(1.0/sqrt(max(float(src[i*stride + offset]), EPSILON)));
+   #else
+   dst[i*stride + offset] = nfloat(1)/sqrt(max(src[i*stride + offset], nfloat(EPSILON)));
+   #endif
+
+}                            

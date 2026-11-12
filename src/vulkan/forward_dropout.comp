@@ -1,0 +1,31 @@
+#version 450
+#include "ntypes.glsl"
+
+layout(local_size_x = LOCAL_THREADS) in;
+
+layout (push_constant) uniform Params{ 
+  uint N; 
+  uint seed; 
+  float probability;
+  float scale;
+};
+
+layout (binding = 0)           buffer ABuffer { nfloat src[]; };
+layout (binding = 1)           buffer BBuffer { float  rnd[]; };
+layout (binding = 2)           buffer CBuffer { nfloat dst[]; };
+
+#include "rand.glsl"
+
+/* NN op */
+ void main()
+{
+  uint i  = gl_GlobalInvocationID.x;
+  if (i>=N) return;
+  //mt_state state;
+  //init_mt(&state, seed + i);
+  //rnd[i]  = rand_mt(&state);
+  rnd[i]  = float(rand_xorshift(seed+i)) / float(RANDOM_MAX);
+  //rnd[i] /= RANDOM_MAX;
+  dst[i]  = rnd[i] < probability? nfloat(0): nfloat(src[i]*scale);
+
+}

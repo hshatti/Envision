@@ -1,0 +1,23 @@
+#version 450
+
+#include "ntypes.glsl"
+#include "gemm.glsl"
+
+void main() {
+// naive gemmm
+
+    const uint globalRow = gl_GlobalInvocationID.x     ; // Row ID of C (0..M)
+    const uint globalCol = gl_GlobalInvocationID.y     ; // Col ID of C (0..N)
+    const uint globalC   = gl_GlobalInvocationID.x*ldc + cOffset; // Row ID of C (0..M)
+
+    if (gl_GlobalInvocationID.x >= M || gl_GlobalInvocationID.y >= N) return;
+
+    C[cOffset + globalC + globalCol] = nfloat(C[cOffset + globalC + globalCol] * BETA);
+
+    nfloat acc = nfloat(0.0);
+    
+    #pragma unroll 8
+    for (int k=0; k<K; k++)
+      acc += A[aOffset + globalRow + k*lda]*B[bOffset + globalCol + k*ldb];
+    C[cOffset + globalC + globalCol] += nfloat(acc * ALPHA);
+}

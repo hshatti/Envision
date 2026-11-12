@@ -1,0 +1,83 @@
+#version 450
+#include "ntypes.glsl"
+
+layout (local_size_x = 4, local_size_y = 64) in;
+
+layout (push_constant) uniform Params{ 
+	uint input_h; 
+	uint input_w;
+	uint channels;
+	uint output_h;
+	uint output_w;
+        uint kernel_h;
+	uint kernel_w;
+        uint pad_h;
+	uint pad_w;
+        uint stride_h; 
+	uint stride_w;
+        uint dilation_h; 
+	uint dilation_w;
+        uint stride_bez_h; 
+	uint stride_bez_w;
+        uint dilation_bez_h; 
+	uint dilation_bez_w;
+        uint gcd_h; 
+	uint gcd_w;                                                   
+        uint kernel_flip;
+        uint col_offset;
+        uint im_offset;
+};
+
+layout (binding = 0)           buffer ABuffer { nfloat col_buffer[]; };
+layout (binding = 1)           buffer BBuffer { nfloat im_buffer[]; };
+
+uint grid_ceil(const uint x, const uint step) {
+  return x > 0 ? ((x - 1) / step + 1) * step : x / step * step;
+}
+
+void main(){
+                                                
+  const uint input_h_scaled = (input_h - 1) / gcd_h + 1;                                                            
+  // Thread IDs                                                                
+  const uint gcd_scale_w = gl_GlobalInvocationID.x + (pad_w - 1) / gcd_w + 1;
+  const uint gcd_scale_h = gl_GlobalInvocationID.y % input_h_scaled + (pad_h - 1) / gcd_h + 1;
+  const uint c_id = gl_GlobalInvocationID.y / input_h_scaled;   
+  const uint w_index = gcd_scale_w * gcd_w - pad_w;                                    
+  const uint h_index = gcd_scale_h * gcd_h - pad_h;                                                                 
+  const uint th_step = stride_h * dilation_h / gcd_h;                                                             
+  const uint th_begin = grid_ceil(max(-stride_bez_h * gcd_scale_h * stride_h,
+                                     (dilation_bez_h * gcd_scale_h - kernel_h + 1) * dilation_h),
+                                 th_step);                       
+  const uint th_end = min((output_h - stride_bez_h * gcd_scale_h) * stride_h,
+                         (dilation_bez_h * gcd_scale_h + 1) * dilation_h);                                          
+  const uint tw_step = stride_w * dilation_w / gcd_w;                                              
+  const uint tw_begin = grid_ceil(max(-stride_bez_w * gcd_scale_w * stride_w,
+                                     (dilation_bez_w * gcd_scale_w - kernel_w + 1) * dilation_w),
+                                 tw_step);                       
+  const uint tw_end = min((output_w - stride_bez_w * gcd_scale_w) * stride_w,
+                         (dilation_bez_w * gcd_scale_w + 1) * dilation_w);                                          
+  if (w_index < input_w && c_id < channels) {                                              
+    nfloat val = nfloat(0);                                                                           
+    #pragma unroll 8                                                                                                
+    for (uint th = th_begin; th < th_end; th += th_step) {
+      #pragma unroll 8                                                              
+      for (uint tw = tw_begin; tw < tw_end; tw += tw_step) {
+        const uint kh_id = -th / dilation_h + dilation_bez_h * gcd_scale_h;
+        const uint kw_id = -tw / dilation_w + dilation_bez_w * gcd_scale_w;
+        const uint h_id = th / stride_h + stride_bez_h * gcd_scale_h;
+        const uint w_id = tw / stride_w + stride_bez_w * gcd_scale_w;
+        const uint kernel_index = bool(kernel_flip)
+                               ? kernel_h * kernel_w - kw_id - kernel_w * kh_id - 1
+                               : kw_id + kernel_w * kh_id;
+        const uint patch_index = w_id + output_w * h_id;
+        const uint output_index = patch_index + kernel_index * output_w * output_h +
+                                 c_id * output_w * output_h * kernel_h * kernel_w;
+        val += col_buffer[output_index + col_offset];                                      
+      }                                                                   
+    }
+    // Accumulates the resulting value with the existing im-buffer (+= val)
+    const uint input_index = w_index + input_w * (h_index + input_h * c_id);
+    nfloat im_buffer_value = im_buffer[input_index + im_offset];                                            
+    im_buffer[input_index + im_offset] = im_buffer_value + val;
+  }                                                         
+}

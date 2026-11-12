@@ -1,0 +1,46 @@
+#version 450
+#include "ntypes.glsl"
+
+layout(local_size_x = 8, local_size_y = 64) in;
+
+layout (push_constant) uniform Params{ 
+	uint batch;
+ 	uint groups;
+	uint iOffset;
+	uint N;
+	uint batch_size;
+	uint group_size;
+	uint stride;
+	float temp;
+	uint oOffset;
+};
+
+layout (binding = 0)           buffer ABuffer { nfloat dst[]; };
+layout (binding = 1)           buffer BBuffer { nfloat src[]; };
+
+
+void main(){
+  const uint b = gl_GlobalInvocationID.x;
+  const uint g = gl_GlobalInvocationID.y;
+  if (b>=batch || g>=groups) return;
+  const uint iOff = iOffset + b*batch_size + g*group_size;
+  const uint oOff = oOffset + b*batch_size + g*group_size;
+
+  nfloat largest = src[iOff];
+  for (uint i=iOff + 1; i<N+iOff; i++) {
+      largest = max(largest, src[i]); 
+  };                                                               
+
+  float sum = 0;  
+  #pragma unroll 8                                                                                       
+  for (uint i=0;i<N;i++) {
+      float e = exp(float(src[i*stride + iOff] - largest)/temp);
+      sum += e;                                                     
+      dst[i*stride + oOff] = nfloat(e);
+  }                                                                                  
+
+  #pragma unroll 8                                                                                       
+  for (uint i=0; i<N; i++)
+      dst[i*stride + oOff] = nfloat(dst[i*stride + oOff]/sum);                                                                             
+
+}

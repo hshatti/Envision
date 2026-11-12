@@ -1,0 +1,36 @@
+#version 450
+#include "ntypes.glsl"
+
+layout(local_size_x = 16, local_size_y = 8, local_size_z = 8) in;
+
+layout (push_constant) uniform Params{ 
+  uint M;
+  uint N;
+  uint K;
+  uint means_stride;
+  uint vars_stride;
+  uint offset;
+};
+
+layout (binding = 0)           buffer ABuffer { nfloat means[];  };
+layout (binding = 1)           buffer BBuffer { nfloat vars[];   };
+layout (binding = 2)           buffer CBuffer { nfloat dst[];    };
+
+void main(){
+
+  const uint blocksize = N;                      //blockDim.y * gridDim.y;         
+  const uint batchsize = M*blocksize;            //blockDim.x * gridDim.x*blocksize;
+  const uint i = gl_GlobalInvocationID.x; // means vars pos   
+  const uint b = gl_GlobalInvocationID.z; // batch batch pos         
+  uint j = gl_GlobalInvocationID.y;             
+  if (i>=M || j>=N || b>=K) return;
+  j += b*batchsize + i*blocksize + offset; // block pos
+  const nfloat m = means[i*means_stride];
+  #ifdef QUANTIZE_OPS
+  const nfloat v = nfloat(sqrt(max(float(vars[i*vars_stride]), EPSILON)));                       
+  dst[j] = nfloat(float(dst[j] - m)/float(v));
+  #else
+  const nfloat v = sqrt(max(vars[i*vars_stride], nfloat(EPSILON)));                       
+  dst[j] = (dst[j] - m)/v;
+  #endif
+}

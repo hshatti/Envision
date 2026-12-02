@@ -1,4 +1,4 @@
-﻿unit nHttp;
+unit nHttp;
 {$ifdef FPC}
 {$mode Delphi}
 {$modeswitch advancedrecords}
@@ -369,7 +369,7 @@ class procedure TWinHTTP.statusCallback(hInterneth: HINTERNET;
   lpvStatusInformation: pointer; dwStatusInformationLength: longword); WINAPI;
 var status : longword;
 begin
-  //sleep(1)//
+  //writeln(dwInternetStatus,' ',pchar(lpvStatusInformation))//sleep(1)//
 end;
 
 constructor TWinHTTP.Create;
@@ -408,7 +408,7 @@ var
   res : HINTERNET;
   iSize, iReceived : longword;
   iContentLength, iProgress: int64;
-  pURL, pHeader: LPCWSTR;
+  pURL: LPCWSTR; pHeader:LPCWSTR;
   head : widestring;
   data:rawbytestring;
   strHost, strObj, strExtra, status:wideString;
@@ -424,7 +424,7 @@ begin
   FURI.dwExtraInfoLength := DWORD(-1);
   FURI.dwStructSize:=sizeOf(FURI);
   pURL := LPCWSTR(AURL);
-  head := 'Authorization: Bearer '+bearer;
+  head := 'Authorization: Bearer '+ bearer ;
   pHeader := LPCWSTR(head);
   hdrLen := lstrlenW(pHeader);
   Assert(WinHttpCrackUrl(pURL, wcslen(pURL), 0, @FURI), 'Failed WinHttpCrackUrl ' + WinHttpErrorToStr(GetLastError));
@@ -604,7 +604,11 @@ begin
   FRunning := 0;
   try
     // todo TNHttp [Download] is a get method, add other methods
+    {$ifdef MSWINDOWS}
     FHTTP.bearer:=bearer;
+    {$else}
+    FHTTP.RequestHeaders.Text := 'Authorization: Bearer '+bearer;
+    {$endif}
     FHTTP.get(aURL, fs);
   finally
     freeAndNil(fs);

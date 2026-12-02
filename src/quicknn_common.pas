@@ -20,7 +20,7 @@
 {$define _USE_CALLOC}
 
 interface
-uses typinfo, generics.Collections
+uses typinfo, generics.Collections, nVulkanHelper, quicknn_vulkan
 
   ;
 
@@ -64,6 +64,7 @@ const
   EPSILON = 1e-6;
   printDigits : longint = 5;
 
+
 type
   blasint = longint;
   CBLAS_Layout = (CblasRowMajor = 101, CblasColMajor = 102);
@@ -84,7 +85,9 @@ type
 
   TQNNDevice = record
     deviceType : TQNNDeviceType;
+    deviceIndex : longint;
     mem : Pointer;
+    vulkanMem : TVulkanMemory
   end;
 
   TQNNDataType =( // matching oneDNN
@@ -195,7 +198,8 @@ type
       function height():longint;
       function width():longint;
       procedure reshape(const newShape:TArray<int64>);
-
+      // offset in element snot bytes
+      function Data(const offset:int64 = 0):pointer;
       function isAssigned():boolean;
       function isAllocated():boolean;
       function is_Nan():boolean;
@@ -356,6 +360,9 @@ const
 
   (* Sampling *)
   QNN_MAX_STEPS          = 256     ;
+
+  DEFAULT_DEVICE_TYPES : TArray<TQNNDeviceType> = [dvVULKAN];
+  DEFAULT_DEVICE_INDICIES : TArray<longint> = [1];
 
 
 //const
@@ -522,6 +529,9 @@ var
   vae_progress_callback  : TVAEProgressCallback;
   onMemoryUpdate : TOnMemoryUpdate;
 
+  Devices : TArray<TQNNVulkan>;
+
+
   function IndexOf(const needle:string; const haystack:TArray<string>):nativeInt;  overload;
 
   function getIndex(const idx, Strides: TArray<int64>): int64;
@@ -545,14 +555,13 @@ uses SysUtils, Math
   {$else}
   ,UITypes, fmx.Types, fmx.Graphics
   {$endif}
-  , quicknncpu, termesc, sixel;
+  , quicknncpu, termesc, sixel, quicknn_kernels;
 
 type
   PSingle = System.PSingle; // fix delphi incompatible PSingle between System and Windows units
 
 var
   PNG_CRC_TABLE : array[0..255] of longword;
-
 
 function getIndex(const idx, Strides: TArray<int64>): int64;
 var
@@ -809,24 +818,24 @@ begin
   result := default(TQNNImage);
   img := TFPMemoryImage.Create(0, 0);
   try
-      img.LoadFromFile(fileName);
-      if resizeWidth<=0 then resizeWidth    := img.Width;
-      if resizeHeight<=0 then resizeHeight  := img.Height;
-      _w := img.Width;
-      _h := img.Height;
-      imSize := resizeHeight*resizeWidth;
-      setLength(result.Data, 3*imSize);
-      for y := 0 to resizeHeight-1 do
-        for x := 0 to resizeWidth-1 do begin
-           p := img.Colors[ round(_w * x / resizeWidth),  round(_h * y / resizeHeight)];  // nearst neighor
-           d := @result.data[3*(y*resizeWidth + x)];
-           d[0]:= p.red   shr 8;
-           d[1]:= p.green shr 8;
-           d[2]:= p.blue  shr 8;
-        end;
-      result.width  := resizeWidth;
-      result.height := resizeHeight;
-      result.channels := 3;
+    img.LoadFromFile(fileName);
+    if resizeWidth<=0 then resizeWidth    := img.Width;
+    if resizeHeight<=0 then resizeHeight  := img.Height;
+    _w := img.Width;
+    _h := img.Height;
+    imSize := resizeHeight*resizeWidth;
+    setLength(result.Data, 3*imSize);
+    for y := 0 to resizeHeight-1 do
+      for x := 0 to resizeWidth-1 do begin
+         p := img.Colors[ round(_w * x / resizeWidth),  round(_h * y / resizeHeight)];  // nearst neighor
+         d := @result.data[3*(y*resizeWidth + x)];
+         d[0]:= p.red   shr 8;
+         d[1]:= p.green shr 8;
+         d[2]:= p.blue  shr 8;
+      end;
+    result.width  := resizeWidth;
+    result.height := resizeHeight;
+    result.channels := 3;
   finally
     freeAndNil(img)
   end;
@@ -987,16 +996,26 @@ end;
 procedure TQNNImage.free();
 begin
   if assigned(data) then setLength(Data, 0);
-  self := default(TQNNImage)
+  self := default(TQNNImage);
 end;
 
 { TMemoryBlock }
 
+function getDeviceIndex(const index:longint):longint;
+begin
+  if index<length(DEFAULT_DEVICE_INDICIES) then
+    result := DEFAULT_DEVICE_INDICIES[index]
+  else
+    result := 0
+end;
+
 constructor TMemoryBlock.Create(const aSize: NativeInt;
   const aName:string; const dType: TQNNDataType; const src: pointer);
-
+var
+  allocSize : IntPtr;
 begin
   self := default(TMemoryBlock);
+
   DataType := dType;
   name := aName;
   if name='' then begin
@@ -1013,11 +1032,12 @@ begin
       {$else}
       setLength(Data4 , aSize);
       {$endif}
+      allocSize := (aSize*DATATYPE_BITS[dType]+4) div 8;
       if assigned(onMemoryUpdate) then
-        onMemoryUpdate('new', 0, (aSize*DATATYPE_BITS[dtype]+4) div 8, self);
+        onMemoryUpdate('new', 0, allocSize, self);
       assert((aSize<>0) and assigned(data4), 'ERROR : TMemoryBlock.Create, not enough memory!');
       if assigned(src) then
-        move(src^, pointer(Data4) , (aSize*DATATYPE_BITS[dType]) div 8)
+        move(src^, pointer(Data4) , allocSize)
     end;
 
     8  : begin
@@ -1028,11 +1048,12 @@ begin
       {$else}
       setLength(Data8 , aSize);
       {$endif}
+      allocSize := (aSize*DATATYPE_BITS[dtype]) div 8;
       if assigned(onMemoryUpdate) then
-        onMemoryUpdate('new', 0, (aSize*DATATYPE_BITS[dtype]) div 8, self);
+        onMemoryUpdate('new', 0, allocSize, self);
       assert((aSize<>0) and assigned(data8), 'ERROR : TMemoryBlock.Create, not enough memory!');
       if assigned(src) then
-        move(src^, pointer(Data8) , (aSize*DATATYPE_BITS[dType]) div 8)
+        move(src^, pointer(Data8) , allocSize)
     end;
 
     16 : begin
@@ -1043,11 +1064,12 @@ begin
       {$else}
       setLength(Data16, aSize);
       {$endif}
+      allocSize := (aSize*DATATYPE_BITS[dtype]) div 8;
       if assigned(onMemoryUpdate) then
-        onMemoryUpdate('new', 0, (aSize*DATATYPE_BITS[dtype]) div 8, self);
+        onMemoryUpdate('new', 0, allocSize, self);
       assert((aSize<>0) and assigned(data16), 'ERROR : TMemoryBlock.Create, not enough memory!');
       if assigned(src) then
-        move(src^, pointer(Data16), (aSize*DATATYPE_BITS[dType]) div 8)
+        move(src^, pointer(Data16), allocSize)
     end;
 
     32 : begin
@@ -1059,15 +1081,29 @@ begin
       {$else}
       setLength(Data32, aSize);
       {$endif}
+      allocSize := (aSize*DATATYPE_BITS[dtype]) div 8;
       if assigned(onMemoryUpdate) then
-        onMemoryUpdate('new', 0, (aSize*DATATYPE_BITS[dtype]) div 8, self);
+        onMemoryUpdate('new', 0, allocSize, self);
       assert((aSize<>0) and assigned(data32), 'ERROR : TMemoryBlock.Create, not enough memory!');
       if assigned(src) then
-        move(src^, pointer(Data32), (aSize*DATATYPE_BITS[dType]) div 8)
+        move(src^, pointer(Data32), allocSize)
     end;
   else
     assert(false, 'ERROR : TMemoryBlock.create, Unsupported data type ')
   end;
+
+  if assigned(devices) then begin
+    case DEFAULT_DEVICE_TYPES[0] of
+      dvVULKAN: begin
+        device.deviceIndex :=  getDeviceIndex(0);
+        device.deviceType:= DEFAULT_DEVICE_TYPES[0];
+        device.vulkanMem := devices[0].createStorageMemory(allocSize);
+      end;
+      dvCUDA:
+        ;
+    end;
+
+  end
 
 end;
 
@@ -1079,6 +1115,7 @@ end;
 
 procedure TMemoryBlock.reSize(const aSize:NativeInt; const aDataType:TQNNDataType);
 var status : string;
+  allocSize: IntPtr;
 begin
   assert(not assigned(DataPtr), 'TMemoryBlock.resize : cannot resize a pointer assigned memory!');
   assert((aDataType<>dtUndef), 'TMemoryBlock.resize : Invalide DataType!');
@@ -1091,6 +1128,7 @@ begin
     name := TGUID.NewGuid.ToString();
 
   DataType := aDataType;
+
   case DATATYPE_BITS[DataType] of
     //1 : setlength(Data1, aSize);
     4  : begin
@@ -1099,8 +1137,9 @@ begin
       {$else}
       setLength(Data4 , aSize);
       {$endif}
+      allocSize := (aSize*DATATYPE_BITS[DataType]+4) div 8;
       if assigned(onMemoryUpdate) then
-        onMemoryUpdate(status, (size*DATATYPE_BITS[DataType]+4) div 8, (aSize*DATATYPE_BITS[DataType]+4) div 8, self);
+        onMemoryUpdate(status, (size*DATATYPE_BITS[DataType]+4) div 8, allocSize, self);
       size := aSize;
       assert(assigned(data4), 'ERROR : TMemoryBlock.Create, not enough memory!');
     end;
@@ -1111,8 +1150,9 @@ begin
       {$else}
       setLength(Data8 , aSize);
       {$endif}
+      allocSize := aSize*DATATYPE_BITS[DataType] div 8;
       if assigned(onMemoryUpdate) then
-        onMemoryUpdate(status, size*DATATYPE_BITS[DataType] div 8, (aSize*DATATYPE_BITS[DataType]) div 8, self);
+        onMemoryUpdate(status, size*DATATYPE_BITS[DataType] div 8, allocSize, self);
       size := aSize;
       assert(assigned(data8), 'ERROR : TMemoryBlock.Create, not enough memory!');
     end;
@@ -1123,8 +1163,9 @@ begin
       {$else}
       setLength(Data16, aSize);
       {$endif}
+      allocSize := aSize*DATATYPE_BITS[DataType] div 8;
       if assigned(onMemoryUpdate) then
-        onMemoryUpdate(status, size*DATATYPE_BITS[DataType] div 8, (aSize*DATATYPE_BITS[DataType]) div 8, self);
+        onMemoryUpdate(status, size*DATATYPE_BITS[DataType] div 8, allocSize, self);
       size := aSize;
       assert(assigned(data16), 'ERROR : TMemoryBlock.Create, not enough memory!');
     end;
@@ -1135,14 +1176,26 @@ begin
       {$else}
       setLength(Data32, aSize);
       {$endif}
+      allocSize := aSize*DATATYPE_BITS[DataType] div 8;
       if assigned(onMemoryUpdate) then
-        onMemoryUpdate(status, size*DATATYPE_BITS[DataType] div 8, (aSize*DATATYPE_BITS[DataType]) div 8, self);
+        onMemoryUpdate(status, (Size*DATATYPE_BITS[DataType]) div 8, allocSize, self);
       size := aSize;
       assert(assigned(data32), 'ERROR : TMemoryBlock.Create, not enough memory!');
     end;
   else
     assert(false, 'ERROR : TMemoryBlock.create, Unsupported data type ')
   end;
+
+  case device.deviceType of
+    dvVulkan: begin
+      if device.vulkanMem.Allocated() then
+        devices[0].freeMemory(device.vulkanMem);
+      device.vulkanMem := devices[0].createStorageMemory(allocSize);
+    end;
+    dvCUDA:;
+  end;
+
+
 end;
 
 procedure TMemoryBlock.reSize(const aShape:TArray<int64>; const aDataType:TQNNDataType);
@@ -1155,6 +1208,14 @@ procedure TMemoryBlock.free();
 var m:pointer;
 begin
   if offset>0 then exit;
+
+  case device.deviceType of
+    dvVULKAN:
+      devices[0].freeMemory(device.vulkanMem);
+    dvCUDA:
+      ;
+  end;
+
   if isAllocated() then begin
 
     if assigned(onMemoryUpdate) and isAllocated() then
@@ -1192,6 +1253,7 @@ begin
   self.shape := nil;
   self.DataPtr := nil;
   self.name := '';
+  fillchar(self.device, sizeof(self.device), #0);
  // fillchar(self, sizeof(self), #0);
 end;
 
@@ -1535,6 +1597,16 @@ begin
 end;
 *)
 
+function TMemoryBlock.Data(const offset:int64 = 0):pointer;
+begin
+  if assigned(DataPtr) then exit(@PByte(dataPtr)[ceil(offset*DATATYPE_BITS[DataType]/8)]);
+  if assigned(Data32) then exit(@data32[offset]);
+  if assigned(Data16) then exit(@data16[offset]);
+  if assigned(Data8) then exit(@data8[offset]);
+  if assigned(Data4) then exit(@data4[offset]);
+  assert(false, 'ERROR : Empty Tensor!');
+end;
+
 class operator TMemoryBlock.implicit(const val:TMemoryBlock):Plongint  ;
 begin
   assert(val.DataType=dtS32, 'ERROR : Data is not of '+'INT32');
@@ -1610,6 +1682,8 @@ begin
   assert(inRange(src.offset + aOffset, 0, src.Size), '[ERROR] offset is beyond the Tensor boundries.');
   result := src;
   result.offset:= src.offset + aOffset;
+  if result.device.vulkanMem.Allocated() then
+    result.device.vulkanMem.offset:=result.offset;
 end;
 
 class operator TMemoryBlock.add(const src:TMemoryBlock; const aOffset:int64):TMemoryBlock  ;
@@ -1617,6 +1691,8 @@ begin
   assert(inRange(src.offset + aOffset, 0, src.Size), '[ERROR] offset is beyond the Tensor boundries.');
   result := src;
   result.offset:= src.offset + aOffset;
+  if result.device.vulkanMem.Allocated() then
+    result.device.vulkanMem.offset:=result.offset;
 end;
 
 function countDiff(const N: Int64; const A, B:PSingle; const eps:single = 0.001):int64;
@@ -2343,6 +2419,7 @@ var arena : IMemoryArena;
     hConsole : THandle;
     cMode : longword;
   {$endif}
+  i : longint;
 initialization
   {$ifdef MSWINDOWS}
   if IsConsole then
@@ -2354,8 +2431,20 @@ initialization
   end;
   //write(#$1B'[?1049h'); // set Console Alternative Buffer
   {$endif}
+
   TQNNImage.computePngCRCTable();
   //arena := TMemoryArena.create($ff);
+
+  setLength(Devices, length(DEFAULT_DEVICE_TYPES));
+  for i := 0 to high(devices) do
+    devices[i]  := TQNNVulkan.Create(getDeviceIndex(i))
+
+finalization
+
+
+  for i := 0 to high(devices) do
+    devices[i].free
+
 
 end.
 

@@ -40,3 +40,4 @@ layout (
 
 
 #define EPSILON  0.000001
+#define INF      1.0/0.0

@@ -989,7 +989,6 @@ object MainForm: TMainForm
       end
       object mnuDL3: TMenuItem
         Caption = 'Flux2 Klein 9B'
-        Visible = False
         OnClick = mnuDL3Click
       end
       object mnuDL2: TMenuItem

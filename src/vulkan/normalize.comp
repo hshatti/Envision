@@ -82,7 +82,7 @@ void main(){
         for(i = 0; i < blocksize; i += LOCAL_SIZE){
 	  uint x = i + id;
           if (x >= blocksize) break;
-          uint index = j*blocksize*dstSize + filt*blocksize + i + id;
+          uint index = j*blocksize*dstSize + filt*blocksize + x;
           dst[index + dstOffset] = nfloat(weights[x]*(src[index + srcOffset] - mean)*invStdDev);
         }
       }
@@ -91,7 +91,7 @@ void main(){
         for(i = 0; i < blocksize; i += LOCAL_SIZE){
           uint x = i + id;
           if (x >= blocksize) break;
-          uint index = j*blocksize*dstSize + filt*blocksize + i + id;
+          uint index = j*blocksize*dstSize + filt*blocksize + x;
           dst[index + dstOffset] = nfloat((src[index + srcOffset] - mean)*invStdDev);
         }
       }

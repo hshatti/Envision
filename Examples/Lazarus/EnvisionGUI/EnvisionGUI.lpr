@@ -1,7 +1,10 @@
 {$apptype console}
 program EnvisionGUI;
-
-{$mode objfpc}{$H+}
+{$ifdef FPC}
+{$mode delphi}
+{$modeswitch advancedrecords}
+{$endif}
+{$H+}
 
 uses
   {$IFDEF UNIX}
@@ -15,6 +18,7 @@ uses
   { you can add units after this };
 
 {$R *.res}
+
 
 begin
   RequireDerivedFormResource:=True;

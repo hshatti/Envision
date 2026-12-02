@@ -231,8 +231,8 @@ end;
 
 procedure QWEN3ApplyRoPE(const Q, K, cosCache, sinCache: TMemoryBlock; const seqLen, numQHeads, numKHeads, headDim:longint);
 begin
-  QNNApplyRoPE3(Q, cosCache, sinCache, seqLen, numQHeads, headDim);
-  QNNApplyRoPE3(K, cosCache, sinCache, seqLen, numKHeads, headDim);
+  QNNApplyRoPE(Q, cosCache, sinCache, seqLen, numQHeads, headDim);
+  QNNApplyRoPE(K, cosCache, sinCache, seqLen, numKHeads, headDim);
 end;
 
 procedure initByteEncoder();
@@ -719,8 +719,8 @@ begin
   QNNHeadRSMNorm(model.k_buf, model.k_buf, layer.attn.k_norm_weight, seq_len, model.num_kv_heads, model.head_dim);
 
   (* Apply RoPE *)
-  QNNApplyRoPE3(model.q_buf, model.rope_cos, model.rope_sin, seq_len, model.num_heads   , model.head_dim);
-  QNNApplyRoPE3(model.k_buf, model.rope_cos, model.rope_sin, seq_len, model.num_kv_heads, model.head_dim);
+  QNNApplyRoPE(model.q_buf, model.rope_cos, model.rope_sin, seq_len, model.num_heads   , model.head_dim);
+  QNNApplyRoPE(model.k_buf, model.rope_cos, model.rope_sin, seq_len, model.num_kv_heads, model.head_dim);
 
   heads_per_kv := model.num_heads div model.num_kv_heads;
 
@@ -897,7 +897,7 @@ begin
 
   rope_cos     := TMemoryBlock.Create([max_seq, half_dim], 'QWEN3_LOAD_ROPE_COS' );
   rope_sin     := TMemoryBlock.Create([max_seq, half_dim], 'QWEN3_LOAD_ROPE_SIN');
-  QNNComputeRoPE2(rope_cos, rope_sin, max_seq, head_dim, rope_theta);
+  QNNComputeRoPE(rope_cos, rope_sin, max_seq, head_dim, rope_theta);
   reInitialize();
 
 
@@ -1129,7 +1129,7 @@ var
     skip_think_tags:boolean;
     tokens, attention_mask, padded_tokens: TArray<longint>;
 begin
-    attention_mask:=nil;;
+    attention_mask:=nil;
     if not assigned(tokenizer.vocabsDic) or not assigned(model.layers) then
       exit(default(TMemoryBlock));
     skip_think_tags := model.extraction_mode = 1;

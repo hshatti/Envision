@@ -43,7 +43,7 @@ implementation
 { TfrmAbout }
 
 procedure TfrmAbout.Panel1Click(Sender: TObject);
-begin
+begin        EOF();
   Close
 end;
 

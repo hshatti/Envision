@@ -12,7 +12,7 @@ unit nVulkanHelper;
 {$Z4}
 {$T+}
 interface
-uses SysUtils, generics.Collections, math, typinfo, vulkan_api;
+uses SysUtils, typinfo, vulkan_api;
 
 {$ifdef FPC}
 const
@@ -152,22 +152,29 @@ type
 
   { TVulkanMemory }
 
+  PVulkanMemory = ^TVulkanMemory;
   TVulkanMemory = record
     buffer : VkBuffer;
     memory : VkDeviceMemory;
-    size : VkDeviceSize;
-    offset : longint;
+    size : VkDeviceSize; // always in bytes
+    offset : int64; // in elements not byte
     precision : TVulkanPrecision;
     attributes : TVulkanMemoryAttrs;
     scaler    : TArray<TVulkanMemory>;
-    blockSize : int64;
+    //blockSize : int64;
   {$ifdef MSWINDOWS}
     handle : THandle;
   {$else}
     fd : longint;
   {$endif}
+    function count():VkDeviceSize;
+    function precisonBits():uint64;
+    function byteOffset():int64;
+    function Allocated():boolean;
     //class operator implicit(const val:pointer):TVulkanMemory;
+    class function byteSize(const v:int64; const precision:TVulkanPrecision):int64;static;
     class operator initialize({$ifdef FPC}var{$else}out{$endif} mem:TVulkanMemory);
+    // handle offsets (number of elements not bytes)
     class operator add(const src:TVulkanMemory; const aOffset:longint):TVulkanMemory  ;
     class operator add(const src:TVulkanMemory; const aOffset:int64):TVulkanMemory  ;
   end;
@@ -335,7 +342,7 @@ type
     procedure unMapMemory(const mem:TVulkanMemory);
     procedure pushToDevice(const aData:pointer; const mem:TVulkanMemory; N:NativeInt=-1);
     procedure pullFromDevice(const aData:pointer; const mem:TVulkanMemory; N:NativeInt=-1);
-    procedure copyBuffer(const src, dst: TVulkanMemory);overload;
+    procedure copyBuffer(const src, dst: TVulkanMemory; N:vkDeviceSize = high(vkDeviceSize));overload;
     // aRegions length must be a multiple of 3 [(srsOffset, dstOffset, dataSize), ...]
     procedure copyBuffer(const src, dst: TVulkanMemory; const aRegions:TArray<VkDeviceSize>);overload;
     function loadShader(const fileNameSpirV: RawByteString):VkShaderModule;
@@ -353,7 +360,7 @@ type
   Pnfloat = ^nfloat;
 
 procedure SAFE_CALL(const res:VkResult); overload;// inline;
-function CEIL_DIV(const M, N:longword):longword; inline;
+function CEIL_DIV(const M, N:int64):int64; inline;
 
 function array_sum(const N:longword; const a:Pnfloat):single; overload;
 function array_sum(const a:TArray<nfloat>):single; overload;
@@ -388,15 +395,15 @@ function array_max_abs_diff(const a,b:TArray<nfloat>):single; overload;
 procedure array_print_diff(const N:longword; const a,b:Pnfloat; const Eps: single=0.000001); overload;
 procedure array_print_diff(const a,b:TArray<nfloat>; const Eps: single=0.000001); overload;
 procedure array_fma(const N:longword; const a,b :nfloat; const x, y:Pnfloat); overload;
-procedure array_gemm_nn(const M,N,K : longword; const ALPHA:single; const A:TArray<nfloat>; const lda:longword; const B:TArray<nfloat>; const ldb:longword; const BETA:single; const C:TArray<nfloat>; const ldc:longword); overload;
-procedure array_gemm_tn(const M,N,K : longword; const ALPHA:single; const A:TArray<nfloat>; const lda:longword; const B:TArray<nfloat>; const ldb:longword; const BETA:single; const C:TArray<nfloat>; const ldc:longword); overload;
-procedure array_gemm_nt(const M,N,K : longword; const ALPHA:single; const A:TArray<nfloat>; const lda:longword; const B:TArray<nfloat>; const ldb:longword; const BETA:single; const C:TArray<nfloat>; const ldc:longword); overload;
 
 
 implementation
-{$ifdef MSWINDOWS}
-uses windows, quicknncpu;
-{$endif}
+uses
+ math
+ {$ifdef MSWINDOWS}
+ //, windows
+ {$endif}
+ ;
 
 procedure SAFE_CALL(const res:VkResult);
 begin
@@ -456,6 +463,32 @@ end;
 //  result.buffer := val;
 //end;
 
+function TVulkanMemory.count(): VkDeviceSize;
+begin
+  result := size div VulkanPrecisionBitSizes[precision];
+end;
+
+function TVulkanMemory.precisonBits: uint64;
+begin
+  result := VulkanPrecisionBitSizes[precision];
+end;
+
+function TVulkanMemory.byteOffset(): int64;
+begin
+  result := CEIL_DIV(offset*VulkanPrecisionBitSizes[precision], 8);
+end;
+
+function TVulkanMemory.Allocated: boolean;
+begin
+  result := system.assigned(memory) and system.assigned(buffer)
+end;
+
+class function TVulkanMemory.byteSize(const v: int64;
+  const precision: TVulkanPrecision): int64;
+begin
+  result := CEIL_DIV(v*VulkanPrecisionBitSizes[precision], 8);
+end;
+
 class operator TVulkanMemory.initialize({$ifdef FPC}var{$else}out{$endif} mem: TVulkanMemory);
 begin
   FillChar(mem, sizeOf(TVulkanMemory), #0)
@@ -463,16 +496,16 @@ end;
 
 class operator TVulkanMemory.add(const src:TVulkanMemory; const aOffset:longint):TVulkanMemory  ;
 begin
-  assert(inRange(src.offset + aOffset, 0, src.Size), '[ERROR] offset is beyond the memory boundries.');
+  assert(inRange(src.byteOffset() + byteSize(aOffset, src.precision), 0, src.Size), '[ERROR] offset is beyond the memory boundries.');
   result := src;
   result.offset:= src.offset + aOffset;
 end;
 
 class operator TVulkanMemory.add(const src:TVulkanMemory; const aOffset:int64):TVulkanMemory  ;
 begin
-  assert(inRange(src.offset + aOffset, 0, src.Size), '[ERROR] offset is beyond the memory boundries.');
+  assert(inRange(src.byteOffset() + byteSize(aOffset, src.precision), 0, src.Size), '[ERROR] offset is beyond the memory boundries.');
   result := src;
-  result.offset:= src.offset + aOffset;
+  result.offset := src.offset + aOffset;
 end;
 
 
@@ -897,6 +930,7 @@ var createInfo:VkBufferCreateInfo;
 begin
   createInfo := default(VkBufferCreateInfo);
   createInfo.sType := VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+  //createInfo.flags  := 0;
   createInfo.size  := byteSize;
   createInfo.usage := usage;
   createInfo.sharingMode:= VK_SHARING_MODE_EXCLUSIVE;
@@ -924,6 +958,7 @@ begin
     meminfo.pNext:=@memExportAllocInfo;
   memInfo.memoryTypeIndex := VulkanDevice.getMemoryIndex(memReq.memoryTypeBits, memProperty);
   try
+
     SAFE_CALL(vkAllocateMemory(device, @memInfo, nil, @result));
   except
     begin
@@ -1008,7 +1043,7 @@ var
   VkMemoryGetFdInfoKHR;
   {$endif}
 begin
-  sz := (N*VulkanPrecisionBitSizes[aPrecision]+4) div 8;
+  sz := ceil(N*VulkanPrecisionBitSizes[aPrecision]/8);
   uflags := longword(VK_BUFFER_USAGE_STORAGE_BUFFER_BIT) *ord(maStorage in attr)
          or longword(VK_BUFFER_USAGE_VERTEX_BUFFER_BIT)  *ord(maVertex in attr)
          or longword(VK_BUFFER_USAGE_INDEX_BUFFER_BIT)   *ord(maIndex in attr)
@@ -1128,14 +1163,16 @@ begin
   end;
 end;
 
-procedure TVulkanCompute.copyBuffer(const src, dst: TVulkanMemory);
+procedure TVulkanCompute.copyBuffer(const src, dst: TVulkanMemory;
+  N: vkDeviceSize);
 var bc:VkBufferCopy;
 begin
-  assert(src.size=dst.size, 'ERROR [copyBuffer] : src and dst sizes are not equal.');
+  if N = high(vkDeviceSize) then N := min(src.size-src.byteOffset(), dst.size-dst.byteOffset());
+  assert((src.byteOffset() + N <= src.size) and (dst.byteOffset() + N <= dst.size), 'ERROR [copyBuffer] : src or dst copy sizes are is out of bounds.');
   // [TVulkanCompute.copyBuffer] todo check offset overflow also
-  bc.srcOffset := 0;
-  bc.dstOffset := 0;
-  bc.size      := src.size;
+  bc.srcOffset := src.byteOffset();
+  bc.dstOffset := dst.byteOffset();
+  bc.size      := N;
   vkCmdCopyBuffer(cmd.Buffers[0], src.buffer, dst.buffer, 1, @bc);
 end;
 
@@ -1397,7 +1434,7 @@ begin
 end;
 
 
-function CEIL_DIV(const M, N:longword):longword; inline;
+function CEIL_DIV(const M, N: int64): int64;
 begin
   result := (M + N-1) div N
 end;
@@ -1944,30 +1981,6 @@ end;
 
 {$endif}
 
-//type
-//  blasint = longint;
-//  CBLAS_Layout = (CblasRowMajor = 101, CblasColMajor = 102);
-//  CBLAS_ORDER = CBLAS_Layout;
-//  CBLAS_TRANSPOSE = (CblasNoTrans = 111, CblasTrans = 112, CblasConjTrans = 113, CblasConjNoTrans = 114);
-//procedure cblas_sgemm(Order:CBLAS_ORDER; TransA:CBLAS_TRANSPOSE; TransB:CBLAS_TRANSPOSE; M:blasint; N:blasint; K:blasint; alpha:single; A:Psingle; lda:blasint; B:Psingle; ldb:blasint; beta:single; C:Psingle; ldc:blasint); winapi ; external 'libopenblas.dll';
-
-
-{$T+}
-procedure array_gemm_nn(const M,N,K : longword; const ALPHA:single; const A:TArray<nfloat>; const lda:longword; const B:TArray<nfloat>; const ldb:longword; const BETA:single; const C:TArray<nfloat>; const ldc:longword); overload;
-begin
-  TQNNSingleOPS.cblas_sgemm(CBLAS_Layout.CblasRowMajor, CBLAS_TRANSPOSE.CblasNoTrans, CBLAS_TRANSPOSE.CblasNoTrans, M, N, K, ALPHA, pnfloat(A), lda, pnfloat(B), ldb, BETA, pnfloat(C), ldc);
-end;
-
-procedure array_gemm_nt(const M,N,K : longword; const ALPHA:single; const A:TArray<nfloat>; const lda:longword; const B:TArray<nfloat>; const ldb:longword; const BETA:single; const C:TArray<nfloat>; const ldc:longword); overload;
-begin
-  TQNNSingleOPS.cblas_sgemm(CBLAS_Layout.CblasRowMajor, CBLAS_TRANSPOSE.CblasNoTrans, CBLAS_TRANSPOSE.CblasTrans, M, N, K, ALPHA, pnfloat(A), lda, pnfloat(B), ldb, BETA, pnfloat(C), ldc)
-end;
-
-procedure array_gemm_tn(const M,N,K : longword; const ALPHA:single; const A:TArray<nfloat>; const lda:longword; const B:TArray<nfloat>; const ldb:longword; const BETA:single; const C:TArray<nfloat>; const ldc:longword); overload;
-begin
-  TQNNSingleOPS.cblas_sgemm(CBLAS_Layout.CblasRowMajor, CBLAS_TRANSPOSE.CblasTrans, CBLAS_TRANSPOSE.CblasNoTrans, M, N, K, ALPHA, pnfloat(A), lda, pnfloat(B), ldb, BETA, pnfloat(C), ldc)
-end;
-{$T-}
 
 var FPUMask : TFPUExceptionMask;
 

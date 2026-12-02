@@ -8,89 +8,89 @@
 
 layout (push_constant) uniform Params{ 
   uint N; 
-  uint offset; 
+  uint iOffset; 
+  uint oOffset;
   uint activation;
 };
 
 layout (binding = 0)           buffer ABuffer { nfloat x[]; };
-
+layout (binding = 1)           buffer BBuffer { nfloat dst[]; };
 
  void main()
 {
       uint i = gl_GlobalInvocationID.x;
       if (i>=N) return;
-      i += offset;
       switch (activation) {
           case acLOGISTIC:
             //for (i = 0; i< N; i++)
-                x[i] = logistic_activate(x[i]);
+                dst[i+oOffset] = logistic_activate(x[i+iOffset]);
             break;
           case acRELU:
             //for (i = 0; i< N; i++)
-                x[i] = relu_activate(x[i]);
+                dst[i+oOffset] = relu_activate(x[i+iOffset]);
             break;
           case acRELU6:
             //for (i = 0; i< N; i++)
-                x[i] = relu6_activate(x[i]);
+                dst[i+oOffset] = relu6_activate(x[i+iOffset]);
             break;
           case acRELIE:
             //for (i = 0; i< N; i++)
-                x[i] = relie_activate(x[i]);
+                dst[i+oOffset] = relie_activate(x[i+iOffset]);
             break;
           case acLINEAR:
             //for (i = 0; i< N; i++)
-            //    x[i] = linear_activate(x[i])
+                dst[i+oOffset] = x[i+iOffset];
             break;
           case acRAMP:
             //for (i = 0; i< N; i++)
-                x[i] = ramp_activate(x[i]);
+                dst[i+oOffset] = ramp_activate(x[i+iOffset]);
             break;
           case acTANH:
             //for (i = 0; i< N; i++)
-                x[i] = tanh_activate(x[i]);
+                dst[i+oOffset] = tanh_activate(x[i+iOffset]);
             break;
           case acPLSE:
             //for (i = 0; i< N; i++)
-                x[i] = plse_activate(x[i]);
+                dst[i+oOffset] = plse_activate(x[i+iOffset]);
             break;
           case acREVLEAKY: case acLEAKY:
             //for (i = 0; i< N; i++)
-             if (x[i]<0.0) x[i] = from_float(0.1*x[i]);
-              //x[i] = leaky_activate(x[i]);
+             if (x[i+iOffset]<0.0) dst[i+oOffset] = from_float(0.1*x[i+iOffset]);
+              //dst[i] = leaky_activate(x[i]);
             break;
           case acELU:
             //for (i = 0; i< N; i++)
-                x[i] = elu_activate(x[i]);
+                dst[i+oOffset] = elu_activate(x[i+iOffset]);
             break;
           case acLOGGY:
             //for (i = 0; i< N; i++)
-                x[i] = loggy_activate(x[i]);
+                dst[i+oOffset] = loggy_activate(x[i+iOffset]);
             break;
           case acSTAIR:
             //for (i = 0; i< N; i++)
-                x[i] = stair_activate(x[i]);
+                dst[i+oOffset] = stair_activate(x[i+iOffset]);
             break;
           case acHARDTAN:
             //for (i = 0; i< N; i++)
-                x[i] = hardtan_activate(x[i]);
+                dst[i+oOffset] = hardtan_activate(x[i+iOffset]);
             break;
           case acLHTAN:
             //for (i = 0; i< N; i++)
-                x[i] = lhtan_activate(x[i]);
+                dst[i+oOffset] = lhtan_activate(x[i+iOffset]);
             break;
           case acSELU:
             //for (i = 0; i< N; i++)
-                x[i] = selu_activate(x[i]);
+                dst[i+oOffset] = selu_activate(x[i+iOffset]);
             break;
           case acGELU:
             //for (i = 0; i< N; i++)
-                x[i] = gelu_activate(x[i]);
+                dst[i+oOffset] = gelu_activate(x[i+iOffset]);
             break;
           case acSWISH:
-                x[i] = silu_activate(x[i]);
+                dst[i+oOffset] = silu_activate(x[i+iOffset]);
             break;
           case acMISH:
-                x[i] = mish_activate(x[i]);
+                dst[i+oOffset] = mish_activate(x[i+iOffset]);
             break;
           //case acSOFTMAX:
             //softmax_activate(N, x);

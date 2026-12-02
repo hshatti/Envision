@@ -1241,9 +1241,13 @@ begin
 end;
 
 procedure THSEdit.FOnListClick(sender: TObject);
+type TVec3 = array[0..2] of single;
+  TRecc = record a:TVec3; b: integer end;
+const some_array: Tarray<integer> = [1,2,3,4];
+      ome_rec : TRecc = (a:(2,3,4); b: 10);
 begin
   FList.Hide;
-end;
+end;                            {$N}
 
 procedure THSEdit.FOnListKeyDown(sender: TObject; var key: word;
   shift: TShiftState);
@@ -2039,7 +2043,7 @@ begin
     pnlDL.Show;
     Application.ProcessMessages;
     model.OnProgress:=OnDownload;
-    model.api_key := 'YOUR HUGGINGFACE API_KEY';
+    model.api_key := sysutils.GetEnvironmentVariable('HF_TOKEN');
     model.download(appPath+MODELS_DIR);
     model.Free();
   finally

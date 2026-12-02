@@ -19,7 +19,7 @@ type
     opAttention, opAttentionHead, opAttentionHeadTiled, opFlashAttention, opGPURelease, opIm2ColExt, opCol2ImExt, opMeans, opVariances, opSoftmax, opSoftmaxInplace, opSiLU, opSiLUInplace, opSiLUMul, opCrossEntropySoftmax,
     opMeansVars, opNormalize,  opMeansVarsDelta, opNormalizeDelta, opAddDots, opForwardBias, opBackwardBias, opForwardScale, opForwardScaleAdd, opFwMaxpool, opBwMaxpool,
     opReduce , opFwDropout, opBwDropout, opL2, opClip, opInvSqrt, opMin, opMax, opSumAbsDiff, opSum, opSumSqrDiff, opSumSqrDiffScaler, opDistance, opSumSqr, opMaxAbs, opMinAbs, opMinAndMax,
-    opInit, opDispose, opActivate, opDerive, opSigmoid, opSigmoidInplace, opPatchify, opUnPatchify, opTranspose, opUpSample, opUpSampleNearest, opUpSampleCubic, opMaxAbsDiff, opAbsDiff, opAbsDiffScaler, opAbsSum, opOther, opTanh
+    opInit, opDispose, opActivate, opDerive, opSigmoid, opSigmoidInplace, opPermute, opPatchify, opUnPatchify, opTranspose, opUpSample, opUpSampleNearest, opUpSampleCubic, opMaxAbsDiff, opAbsDiff, opAbsDiffScaler, opAbsSum, opOther, opTanh
   );
 
   { TTensorOps }

@@ -1,4 +1,4 @@
-﻿unit nHttp;
+unit nHttp;
 {$ifdef FPC}
 {$mode Delphi}
 {$modeswitch advancedrecords}
@@ -11,6 +11,7 @@ uses
   {$ifdef FPC}
   {$ifdef MSWINDOWS}
   , WinHTTP
+  , Dialogs
   {$else}
   , opensslsockets
   , fpHTTPClient
@@ -45,10 +46,13 @@ type
     FSession, FConnect, FRequest : HINTERNET;
     FURI : URL_COMPONENTS;
     FResponseHeaders : TStringList;
+    FRequestHeaders : TStringList;
     FTerminated : boolean;
+    class procedure statusCallback(hInterneth: HINTERNET; dwContext: UIntPtr; dwInternetStatus: longword; lpvStatusInformation: pointer; dwStatusInformationLength: longword);static;WINAPI;
   public
     OnDataReceived : procedure (Sender: TObject; const AContentLength, AReadCount: Int64) of object;
     OnHeaders : TNotifyEvent;
+    bearer : widestring;
     constructor Create;
     function ResponseHeaders:TStrings;
     class function getHeader(Headers: TStrings; const aName:string):string;
@@ -79,6 +83,7 @@ type
     FCurrentURL, FCurrentFile:string;
   public
     Method : TNHttpMethod;
+    bearer : widestring;
     OnReceive : procedure (Sendert:TObject; const received, total:int64) of object;
     {$ifdef FPC}
     procedure FReceiveData(Sender: TObject; const AContentLength, AReadCount: Int64);
@@ -360,12 +365,22 @@ begin
   end;
 end;
 
+class procedure TWinHTTP.statusCallback(hInterneth: HINTERNET;
+  dwContext: UIntPtr; dwInternetStatus: longword;
+  lpvStatusInformation: pointer; dwStatusInformationLength: longword); WINAPI;
+var status : longword;
+begin
+  //writeln(dwInternetStatus,' ',pchar(lpvStatusInformation))//sleep(1)//
+end;
+
 constructor TWinHTTP.Create;
 var USER_AGENT : widestring;
 begin
   //USER_AGENT := 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36'; // some chrome version
   FResponseHeaders := TStringList.Create;
+  FRequestHeaders := TStringList.Create;
   FResponseHeaders.NameValueSeparator:=':';
+  FRequestHeaders.NameValueSeparator:=':';
   USER_AGENT  := ApplicationName;
   FSession := WinHttpOpen(
            LPCWSTR(USER_AGENT),
@@ -396,11 +411,13 @@ var
   res : HINTERNET;
   iSize, iReceived : longword;
   iContentLength, iProgress: int64;
-  pURL: LPCWSTR;
+  pURL: LPCWSTR; pHeader:LPCWSTR;
   head : widestring;
   data:rawbytestring;
-  atrHost, strObj, strExtra:wideString;
+  strHost, strObj, strExtra, status:wideString;
   _flag :longword;
+  prevStatus: WINHTTP_STATUS_CALLBACK;
+  hdrLen: SizeInt;
 begin
   FTerminated := false;
   FillChar(FURI, sizeof(FURI), #0);
@@ -421,22 +438,52 @@ begin
 
     FConnect := WinHttpConnect(FSession, LPCWSTR(copy(FURI.lpszHostName,0,FURI.dwHostNameLength)), FURI.nPort, 0);
     Assert(assigned(FConnect), 'Failed WinHttpConnect ' +WinHttpErrorToStr(GetLastError));
-    FRequest :=  WinHttpOpenRequest(FConnect, LPCWSTR(AMethod), FURI.lpszUrlPath, nil, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
+    prevStatus :=  WinHttpSetStatusCallback(FConnect, statusCallback, WINHTTP_CALLBACK_FLAG_ALL_NOTIFICATIONS, 0);
+
+    FRequest :=  WinHttpOpenRequest(FConnect, LPCWSTR(AMethod), FURI.lpszUrlPath, nil, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE or WINHTTP_FLAG_NULL_CODEPAGE);
     Assert(assigned(FRequest), 'Failed WinHttpOpenRequest '+WinHttpErrorToStr(GetLastError));
-    Assert(WinHttpSendRequest(FRequest, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0), 'Failed WinHttpSendRequest '+ WinHttpErrorToStr(GetLastError));
+    hdrLen:=0;
+    if trim(bearer)<>'' then begin
+      FRequestHeaders.Values['Authorization']:= 'Bearer '+ bearer ;
+      head := FRequestHeaders.Text;
+      pHeader := LPCWSTR(head);
+      hdrLen:=length(pHeader);
+    end;
+    if hdrLen>0 then
+      assert(WinHttpAddRequestHeaders(FRequest, pHeader, longword(-1), WINHTTP_ADDREQ_FLAG_ADD),'Failed WinHttpAddRequestHeaders'+WinHttpErrorToStr(GetLastError));
+    Assert(WinHttpSendRequest(FRequest,WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0), 'Failed WinHttpSendRequest '+ WinHttpErrorToStr(GetLastError));
     Assert(WinHttpReceiveResponse(FRequest, nil), 'Failed WinHttpReceiveResponse '+ WinHttpErrorToStr(GetLastError));
 
+    //_flag := 0;
+    //Assert(WinHttpQueryHeaders(FRequest, WINHTTP_QUERY_AUTHORIZATION, nil, nil, @_flag, WINHTTP_NO_HEADER_INDEX), 'Failed WinHttpQueryHeaders '+ WinHttpErrorToStr(GetLastError));
+    //setLength(head, _flag*2);
+    //Assert(WinHttpQueryHeaders(FRequest, WINHTTP_QUERY_AUTHORIZATION, nil, @head[1], @hdrLen, WINHTTP_NO_HEADER_INDEX), 'Failed WinHttpQueryHeaders '+ WinHttpErrorToStr(GetLastError));
+
     _flag := 0;
+    WinHttpQueryHeaders(FRequest, WINHTTP_QUERY_STATUS_CODE, nil, nil , @_flag, WINHTTP_NO_HEADER_INDEX);
+    setLength(status, _flag div 2-1);
+    WinHttpQueryHeaders(FRequest, WINHTTP_QUERY_STATUS_CODE, nil, @status[1] , @_flag, WINHTTP_NO_HEADER_INDEX);
+
+    if status[1] = '4' then begin// authorization error
+      FTerminated := true;
+      assert(false, 'Access restricted!, please provide the correct API key by setting the HF_TOKEN Environment variable with your huggingface key');
+    end;
+
+    _flag :=0;
     WinHttpQueryHeaders(FRequest, WINHTTP_QUERY_RAW_HEADERS_CRLF, nil, nil , @_flag, WINHTTP_NO_HEADER_INDEX);
-    head := '';
+    //head := '';
     setLength(head, _flag div 2);
     if _flag>0 then begin
       assert(WinHttpQueryHeaders(FRequest, WINHTTP_QUERY_RAW_HEADERS_CRLF, nil, @head[1], @_flag, WINHTTP_NO_HEADER_INDEX), 'WinHttpQueryHeaders ' + WinHttpErrorToStr(getLastError()));
       FResponseHeaders.text := head;
+      //ShowMessage(head);
       if assigned(OnHeaders) then OnHeaders(Self);
     end;
     iContentLength :=0;
     iProgress := 0;
+    if FResponseHeaders.indexof('content-length')>=0 then
+      tryStrToInt64(FResponseHeaders.Values['content-length'], iContentLength);
+
     if FResponseHeaders.indexof('content-length')>=0 then
       tryStrToInt64(FResponseHeaders.Values['content-length'], iContentLength);
 
@@ -473,6 +520,7 @@ destructor TWinHTTP.Destroy;
 begin
   Assert(WinHttpCloseHandle(FSession), 'Failed WinHTTPCloseSession');
   freeandNil(FResponseHeaders);
+  FreeAndNil(FRequestHeaders);
   inherited Destroy;
 end;
 
@@ -565,6 +613,11 @@ begin
   FRunning := 0;
   try
     // todo TNHttp [Download] is a get method, add other methods
+    {$ifdef MSWINDOWS}
+    FHTTP.bearer:=bearer;
+    {$else}
+    FHTTP.RequestHeaders.Text := 'Authorization: Bearer '+bearer;
+    {$endif}
     FHTTP.get(aURL, fs);
   finally
     freeAndNil(fs);
@@ -595,6 +648,7 @@ begin
 end;
 
 constructor TNHttp.Create;
+var hf:ansistring;
 begin
   {$ifdef FPC}
   {$ifdef MSWINDOWS}

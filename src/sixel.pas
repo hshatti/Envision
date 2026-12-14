@@ -348,7 +348,7 @@ var
   end;
 
 const           // enable SIXEL + START SIXEL
-  START_SIXEL = #$1B']80h'      + #$1B'Pq';
+  START_SIXEL = {#$1B'[?80h'      +} #$1B'Pq';
   END_SIXEL   = #$1B'\';  // ST
 var
   charCount              : longword;

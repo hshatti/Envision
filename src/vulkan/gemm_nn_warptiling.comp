@@ -1,0 +1,140 @@
+#version 450
+
+#include "ntypes.glsl"
+#include "gemm.glsl"
+
+
+#define BM 128
+#define BN 128
+#define BK 16
+#define WM 64
+#define WN 64
+#define WNITER 4
+#define TM 8
+#define TN 4
+#define WARPSIZE 32
+#define NUM_THREADS 128
+
+#define WMITER ((WM * WN) / (WARPSIZE * TM * TN * WNITER))
+#define WSUBM (WM / WMITER)
+#define WSUBN (WN / WNITER)
+
+shared nfloat As[BM * BK];
+shared nfloat Bs[BK * BN];
+
+void main() {
+    const uint tid = gl_LocalInvocationID.x;
+    const uint cRow = gl_WorkGroupID.y;
+    const uint cCol = gl_WorkGroupID.x;
+
+    const uint warpIdx = tid / WARPSIZE;
+    const uint warpCol = warpIdx % (BN / WN);
+    const uint warpRow = warpIdx / (BN / WN);
+
+    const uint threadIdxInWarp = tid % WARPSIZE;
+    const uint threadColInWarp = threadIdxInWarp % (WSUBN / TN);
+    const uint threadRowInWarp = threadIdxInWarp / (WSUBN / TN);
+
+    const uint innerRowA = tid / (BK / 4);
+    const uint innerColA = tid % (BK / 4);
+    const uint rowStrideA = (NUM_THREADS * 4) / BK;
+
+    const uint innerRowB = tid / (BN / 4);
+    const uint innerColB = tid % (BN / 4);
+    const uint rowStrideB = NUM_THREADS / (BN / 4);
+
+    nfloat threadResults[WMITER * TM * WNITER * TN];
+    nfloat regM[WMITER * TM];
+    nfloat regN[WNITER * TN];
+
+    for (uint i = 0; i < WMITER * TM * WNITER * TN; ++i) threadResults[i] = nfloat(0.0);
+
+    for (uint bkIdx = 0; bkIdx < K; bkIdx += BK) {
+        const uint kTile = min(BK, K - bkIdx);
+        uint aRow0 = cRow * BM;
+        uint bCol0 = cCol * BN;
+        uint gColA0 = bkIdx + innerColA * 4;
+        uint gColB0 = bCol0 + innerColB * 4;
+
+        for (uint offset = 0 ; offset + rowStrideA <= BM; offset += rowStrideA) {
+            uint ar = innerRowA + offset;
+            uint gRow = aRow0 + ar;
+            if (gRow>=M) break;
+            uint aIdx0 = gRow * lda;
+            uint asIdx0 = (innerColA * 4)*BM + ar;
+            uint j = 0 ;
+            [[unroll]]
+            for (uint gCol=gColA0 ; gCol < min(gColA0+4, K); ++gCol) {
+                nfloat v = A[aOffset + aIdx0 + gCol];
+                As[asIdx0 + j*BM] = v;
+                j++;
+            }
+        }
+
+        for (uint offset = 0; offset + rowStrideB <= BK; offset += rowStrideB) {
+            uint br = innerRowB + offset;
+            uint gRow = bkIdx + br;
+            if (gRow >= K) break;
+            uint bIdx0 = gRow * ldb;
+            uint bsIdx0 = br * BN + innerColB * 4;
+            uint j = 0;
+            [[unroll]]
+            for (uint gCol = gColB0; gCol < min(gColB0+4, N); ++gCol) {
+                nfloat v = B[bOffset + bIdx0 + gCol];
+                Bs[bsIdx0 + j] = v;
+		j++;
+            }
+        }
+
+        barrier();
+
+        for (uint dotIdx = 0; dotIdx < kTile; ++dotIdx) {
+            for (uint wSubRowIdx = 0; wSubRowIdx < WMITER; ++wSubRowIdx) {
+                [[unroll]]
+	        for (uint i = 0; i < TM; ++i) {
+                    regM[wSubRowIdx * TM + i] = As[dotIdx * BM + warpRow * WM + wSubRowIdx * WSUBM + threadRowInWarp * TM + i];
+                }
+            }
+            for (uint wSubColIdx = 0; wSubColIdx < WNITER; ++wSubColIdx) {
+                [[unroll]]
+                for (uint i = 0; i < TN; ++i) {
+                    regN[wSubColIdx * TN + i] = Bs[dotIdx * BN + warpCol * WN + wSubColIdx * WSUBN + threadColInWarp * TN + i];
+                }
+            }
+
+            for (uint wSubRowIdx = 0; wSubRowIdx < WMITER; ++wSubRowIdx) {
+                for (uint wSubColIdx = 0; wSubColIdx < WNITER; ++wSubColIdx) {
+                    for (uint resIdxM = 0; resIdxM < TM; ++resIdxM) {
+                       uint resIdx = (wSubRowIdx * TM + resIdxM) * (WNITER * TN) + wSubColIdx * TN;
+                       [[unroll]]
+                        for (uint resIdxN = 0; resIdxN < TN; ++resIdxN) {
+                            threadResults[resIdx + resIdxN] += regM[wSubRowIdx * TM + resIdxM] * regN[wSubColIdx * TN + resIdxN];
+                        }
+                    }
+                }
+            }
+        }
+
+        barrier();
+    }
+
+    for (uint wSubRowIdx = 0; wSubRowIdx < WMITER; ++wSubRowIdx) {
+        for (uint wSubColIdx = 0; wSubColIdx < WNITER; ++wSubColIdx) {
+            for (uint resIdxM = 0; resIdxM < TM; ++resIdxM) {
+                uint gRow = cRow * BM + warpRow * WM + wSubRowIdx * WSUBM + threadRowInWarp * TM + resIdxM;
+                if (gRow >= M) break;
+                uint gCol0 = cCol * BN + warpCol * WN + wSubColIdx * WSUBN + threadColInWarp * TN;
+                for (uint resIdxN = 0; resIdxN < TN; ++resIdxN) {
+                    uint gCol = gCol0 + resIdxN;
+                    if (gCol >= N) continue;
+                    uint idx = cOffset + gRow * ldc + gCol;
+                    uint i = (wSubRowIdx * TM + resIdxM) * (WNITER * TN) + wSubColIdx * TN + resIdxN;
+                    nfloat acc = nfloat(ALPHA * threadResults[i]);
+                    if (BETA != 0.0)
+                        acc += nfloat(BETA * C[idx]);
+                    C[idx] = acc;
+                }
+            }
+        }
+    }
+}

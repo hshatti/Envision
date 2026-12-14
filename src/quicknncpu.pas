@@ -1,4 +1,4 @@
-﻿unit quicknncpu;
+unit quicknncpu;
 
 {$ifdef FPC}
   //{$ifdef USE_CPP_GEMM}
@@ -79,6 +79,11 @@ uses
 // Add and Mul terms used for vector vector element wise operations
 // Scale and Bias terms used for vector Scalar element wise operations
 type
+
+  CBLAS_Layout = quicknn_common.CBLAS_Layout;
+  CBLAS_ORDER = quicknn_common.CBLAS_Layout;
+  CBLAS_TRANSPOSE = quicknn_common.CBLAS_TRANSPOSE;
+
 
 { TQNNSingleOPS }
 
@@ -176,11 +181,13 @@ type
     class procedure QNNConv2d( const dst, src, weights, bias:PSingle;
                           const in_ch, out_ch, H, W, kH, kW, stride, padding:longint; const batch:longint =1);
 
-    class procedure QNNNorm(const N:longint; const dst, src:PSingle; const weights:PSingle = nil; const stride:longint = 1);      overload;
-
+    class procedure QNNNorm(const N:longint; const dst, src:PSingle; const weights:PSingle = nil ; const stride:longint = 1; const isPopulation:boolean = true);      overload;
+    class procedure QNNNormRows(const dst, src, weights:PSingle; const rows, dim: integer; const isPopulation:boolean = true);      overload;
+    class procedure QNNMeansVars(const src, means, vars:PSingle; const rows, dim: integer; const batch: integer = 1; const isPopulation:boolean = true);      overload;
     class procedure QNNRMSNorm(const N:longint; const dst, src:PSingle; const weights:PSingle = nil; const stride:longint = 1);   overload;
-    class procedure QNNRMSNormRows(const dst, src, weight:PSingle; const rows, dim: integer); overload;
-    class procedure QNNTanh(const dst:PSingle; const N:longint);
+    class procedure QNNRMSNormRows(const dst, src, weights:PSingle; const rows, dim: integer); overload;
+    class procedure QNNTanh(const dst, src:PSingle; const N:longint);
+    class procedure QNNTanhInplace(const dst:PSingle; const N:longint);
 
     class procedure QNNQKRMSNorm(const Q, K, QWeights, KWeights:PSingle; const seq, heads, headDim:longint); overload;
     class procedure QNNRMSNormSeq(const dst, normWeights:PSingle; const seq, heads, headDim:longint); overload;
@@ -212,11 +219,11 @@ type
     class procedure QNNSiluMul(const gate, up:PSingle; const N:integer);
     class procedure QNNSoftmax(const x: PSingle; const N: integer); overload;
     class procedure QNNSoftmaxRows(const x: PSingle; const rows, cols: integer); overload;
-    class procedure QNNAttention(const dst, Q, K, V: PSingle; const batch, heads, seq_q, seq_k, head_dim: longint; const scale: Single);
+    class procedure QNNAttention(const dst, Q, K, V: PSingle; const batch, heads, seq_q, seq_k, head_dim: longint; scale: Single = 0);
     class procedure QNNFlashAttentionHead(const dst, Q, K, V: PSingle; const seq_q, seq_k, head_dim: longint; const scale: Single);
     class procedure QNNFlashAttentionHeadTiled(const dst, Q, K, V: PSingle; const seq_q, seq_k, head_dim: longint;
                           const scale: Single; const tile_scores: PSingle; const q_tile_size, k_tile_size: longint);
-    class procedure QNNFlashAttention(const dst, Q, K, V: PSingle; const heads, seq_q, seq_k, head_dim: longint; const scale: Single);
+    class procedure QNNFlashAttention(const dst, Q, K, V: PSingle; const batch, heads, seq_q, seq_k, head_dim: longint; scale: Single = 0);
     class procedure QNNUpSampleNearest(const dst, src: PSingle; const batch, channels, H, W, scale_h, scale_w: longint);
     class procedure QNNUpSample(const dst, src: PSingle; const batch, channels, H, W:longint; const scale_h, scale_w: Single; const interpolation:TInterpolation = iNearest);
     class procedure QNNPatchify(const dst, src: PSingle; const batch, channels, H, W, patch_size: longint);
@@ -228,21 +235,23 @@ type
     class procedure QNNBroadcastCombine(const dst, src, ref: PSingle; const srcShape, refShape: TArray<int64>; const cb: TReduceFunc; out outShape: TArray<int64>); overload;   // [NEW:QNNBroadcastCombine] elementwise binary-callback with numpy/torch broadcasting
     class procedure QNNBroadcastCombine(const dst, src, ref: PSingle; const srcShape, refShape: TArray<int64>; const cbVec: TCombineVecCb; out outShape: TArray<int64>); overload;    // [NEW:QNNBroadcastCombineVec] vector-callback overload
     class procedure QNNCopy(const dst, src:PSingle; const N:integer); overload;
+    class procedure QNNCopy(const dst, src:PByte; const N:integer); overload;
     class procedure QNNCopyStrided(const dst:PSingle; const dstStride:integer; const src:PSingle; const srcStride: integer; const N:integer); overload;
     class procedure QNNFill(const dst:PSingle; const val:Single; const N:integer; const stride:integer=1);
-    class procedure QNNBroadcast(const dst:pointer; const src; const srcSize, N:integer; const stride:integer=1);
+    class procedure QNNlinSpace(const dst:PSingle; const start, stop:Single; const N:integer; const incEndPoint:boolean = true; const stride:integer=1);
+    class procedure QNNBroadcast(const dst:PSingle; const src:PSingle; const srcSize, N:integer; const stride:integer=1);
     class procedure QNNGatedAdd(const dst, gate, proj:psingle; const seq, hidden:integer);
-    class procedure QNNComputeRoPE(const dst:PSingle; const maxSeq, dim:longint; const theta:Single);           overload;
-    class procedure QNNComputeRoPE(const cosOut,sinOut:PSingle; const maxSeqLen, headDim:longint; const theta:Single); overload;
-    class procedure QNNComputeRoPE2D(const cosDst,sinDst:PSingle; const patch_h, patch_w, dim:longint; const theta:Single);
-    class procedure QNNComputeRoPE2DOffset(const cosDst,sinDst:PSingle; const patch_h, patch_w, dim:longint; const theta:Single; const offset_t:longint);
+    //class procedure QNNComputeRoPE2(const dst:PSingle; const maxSeq, dim:longint; const theta:Single);           overload;
+    class procedure QNNComputeRoPE(const cosOut,sinOut:PSingle; const maxSeqLen, headDim:longint; const theta:Single; const stride:longint = 1); overload;
+    //class procedure QNNComputeRoPE2D(const cosDst,sinDst:PSingle; const patch_h, patch_w, dim:longint; const theta:Single; const offset_t :longint = 0);
+    class procedure QNNComputeRoPE2D(const cosDst,sinDst:PSingle; const patch_h, patch_w, dim:longint; const theta:Single; const offset_t:longint);
     class procedure QNNComputeRoPEText(const cosDst, sinDst: PSingle; const txt_seq, axis_dim: longint; const theta: Single);
-    class procedure QNNApplyRoPE(const dst, freqs: PSingle; const batch, seq, heads, head_dim: longint);        overload;
-    class procedure QNNApplyRoPE2(const dst, cosIn, sinIn: PSingle; const numHeads, headDim: longint); overload;
-    class procedure QNNApplyRoPE3(const dst, cosIn, sinIn: PSingle; const seqLen, numHeads, headDim: longint); overload;
-    class procedure QNNApplyRoPEQK(const q, k, cos_cache, sin_cache:PSingle; const seq_len, num_q_heads, num_kv_heads, head_dim:longint); overload;
+    //class procedure QNNApplyRoPE(const dst, freqs: PSingle; const batch, seq, heads, head_dim: longint);        overload;
+    //class procedure QNNApplyRoPE2(const dst, cosIn, sinIn: PSingle; const numHeads, headDim: longint); overload;
+    class procedure QNNApplyRoPE(const dst, cosIn, sinIn: PSingle; const seqLen, numHeads, headDim: longint; const interleaved:boolean = false); overload;
+    //class procedure QNNApplyRoPEQK(const q, k, cosIn, sinIn:PSingle; const seq_len, num_q_heads, num_kv_heads, head_dim:longint); overload;
 
-    class procedure QNNApplyRoPE2D(const dst, cos_freq, sin_freq : PSingle; const seq, heads, head_dim, dim: longint);
+    class procedure QNNApplyRoPE2D(const dst, cos_freq, sin_freq : PSingle; const seq, heads, head_dim{, dim}: longint);
     //Positional Embedding
     class function QNNTimeStepEmbedding(const t : Single;const dim:integer; const max_period:Single):TMemoryBlock;
     class procedure QNNMatTriangularFill(const dim:integer; const dst:PSingle; const val:Single; const mask:PLongint=nil);
@@ -286,19 +295,24 @@ procedure cblas_dgemm(Order:CBLAS_ORDER; TransA:CBLAS_TRANSPOSE; TransB:CBLAS_TR
 {$endif}
 
 procedure AltPermut(const dst, src : PSingle; const InShape:TArray<int64>; const AxisPerm: TArray<byte>);
+procedure OP_IMPL_FAIL();inline;
 
 var
   hBLASLib : HMODULE;
 
 const
   DEBUG_GEMM_DIM:boolean =false;
-
+  OP_NOT_IMPL= 'Operation is not implemented for this device/datatype!';
 
 implementation
 uses termesc;
 
 //var vk : TQNNVulkan;
 
+procedure OP_IMPL_FAIL();
+begin
+  assert(false, OP_NOT_IMPL)
+end;
 
 function sqr(const x:Single):Single;inline;
 begin
@@ -867,212 +881,6 @@ begin
   // todo gated add [priority SIMDIFY]
   for i:=0 to seq-1 do
     QNNAccMul(dst + i*hidden, gate, proj + i*hidden, hidden);
-end;
-
-//RoPE (Rotary Position Embeddings)
-class procedure TQNNSingleOPS.QNNComputeRoPE(const dst: PSingle; const maxSeq, dim: longint; const theta: Single);
-var
-  pos, i, halfdim, d:longint;
-  freq, angle:Single;
-begin
-  halfdim := dim div 2;
-  for pos := 0 to maxSeq-1 do begin
-      d := pos*halfdim*2;
-      for i :=0 to halfdim-1 do begin
-          freq  := 1.0 / power(theta, (2*i)/dim);
-          angle := pos*freq;
-          inc(d, 2);
-          dst[d]     := cos(angle);
-          dst[d + 1] := Sin(angle);
-      end;
-  end;
-end;
-
-class procedure TQNNSingleOPS.QNNComputeRoPE(const cosOut, sinOut: PSingle; const maxSeqLen,
-  headDim: longint; const theta: Single);
-var
-  half_dim, pos, i:longint;
-  freq, angle : Single;
-begin
-  half_dim := headDim div 2;
-
-  for pos := 0 to maxSeqLen-1 do begin
-      for i := 0 to half_dim-1 do begin
-          freq  := 1.0 / power(theta, (2*i) / headDim);
-          angle := pos * freq;
-          cosOut[pos * half_dim + i] := cos(angle);
-          sinOut[pos * half_dim + i] := sin(angle);
-      end
-  end;
-end;
-
-class procedure TQNNSingleOPS.QNNComputeRoPE2D(const cosDst, sinDst: PSingle; const patch_h,
-  patch_w, dim: longint; const theta: Single);
-var
-  d, hy, wx, pos, halfdim:longint;
-  cos_p, sin_p : PSingle;
-  angle_h, angle_w, cos_h, cos_w, sin_h, sin_w: Single;
-  freqs: array[0..15] of Single;
-begin
-  halfdim := dim div 2;  (* 16 dims per half-axis *)
-  //int seq = patch_h * patch_w;
-  //(void)seq;
-
-  (* Precompute base frequencies on stack (axis_dim is always 32, half_axis=16) *)
-  for d:= 0 to halfdim-1 do
-    freqs[d] := 1 / power(theta, (2*d) / dim);
-
-  for hy := 0 to patch_h-1 do begin
-    for wx := 0 to patch_w-1 do begin
-      pos := hy * patch_w + wx;
-      cos_p := cosDst + pos*dim*4;  (* 4 axes * 32 dims each = 128 *)
-      sin_p := sinDst + pos*dim*4;
-
-      (* Axis 0 (dims 0-31): T position = 0, so cos=1, sin=0 *)
-      for d := 0 to dim-1 do begin
-        cos_p[d] := 1.0;
-        sin_p[d] := 0.0;
-      end;
-
-      (* Axis 1 (dims 32-63): H position (y/height)
-       * Python RoPE stacks [cos, -sin, sin, cos] as 2x2 matrix per freq.
-       * For apply_rope: out = [[cos, -sin], [sin, cos]] @ [x0, x1]
-       * We store cos/sin per pair and apply_rope_2d handles the rotation.
-       *)
-      for d := 0 to halfdim-1 do begin
-          angle_h := hy * freqs[d];
-          cos_h := cos(angle_h);
-          sin_h := sin(angle_h);
-          (* Each frequency contributes to a pair of dimensions *)
-          pos := dim + d * 2;
-          cos_p[pos] := cos_h;
-          cos_p[pos + 1] := cos_h;
-          sin_p[pos] := sin_h;
-          sin_p[pos + 1] := sin_h;
-      end;
-
-      (* Axis 2 (dims 64-95): W position (x/width) *)
-      for d := 0 to halfdim-1 do begin
-          angle_w := wx * freqs[d];
-          cos_w := cos(angle_w);
-          sin_w := sin(angle_w);
-          pos := dim*2 + d*2;
-          cos_p[pos] := cos_w;
-          cos_p[pos + 1] := cos_w;
-          sin_p[pos] := sin_w;
-          sin_p[pos + 1] := sin_w;
-      end;
-
-      (* Axis 3 (dims 96-127): L position = 0, so cos=1, sin=0 *)
-      for d := 0 to dim -1  do begin
-          pos := dim*3 + d;
-          cos_p[pos] := 1.0;
-          sin_p[pos] := 0.0;
-      end
-    end
-  end
-
-end;
-
-class procedure TQNNSingleOPS.QNNComputeRoPE2DOffset(const cosDst, sinDst: PSingle;
-  const patch_h, patch_w, dim: longint; const theta: Single;
-  const offset_t: longint);
-var
-  d, hy, wx,pos, halfdim:longint;
-  cos_p, sin_p : PSingle;
-  angle_h, angle_w, angle_t, cos_h, cos_w, cos_t, sin_h, sin_w, sin_t: Single;
-  freqs: array[0..15] of Single;
-begin
-  halfdim := dim div 2;  (* 16 dims per half-axis *)
-  //int seq = patch_h * patch_w;
-  //(void)seq;
-
-  (* Precompute base frequencies on stack (axis_dim is always 32, half_axis=16) *)
-  for d:= 0 to halfdim-1 do
-    freqs[d] := 1 / power(theta, (2 * d) / dim);
-
-  for hy := 0 to patch_h-1 do begin
-    for wx := 0 to patch_w-1 do begin
-      pos := hy * patch_w + wx;
-      cos_p := cosDst + pos*dim*4;  (* 4 axes * 32 dims each = 128 *)
-      sin_p := sinDst + pos*dim*4;
-
-
-      (* Axis 0 (dims 0-31): T position = t_offset (non-zero for refs) *)
-      for d := 0 to halfdim-1 do begin
-          angle_t := offset_t * freqs[d];
-          cos_t := cos(angle_t);
-          sin_t := sin(angle_t);
-          cos_p[d * 2] := cos_t;
-          cos_p[d * 2 + 1] := cos_t;
-          sin_p[d * 2] := sin_t;
-          sin_p[d * 2 + 1] := sin_t;
-      end;
-
-      for d := 0 to halfdim-1 do begin
-          angle_h := hy * freqs[d];
-          cos_h := cos(angle_h);
-          sin_h := sin(angle_h);
-          (* Each frequency contributes to a pair of dimensions *)
-          cos_p[dim + d * 2] := cos_h;
-          cos_p[dim + d * 2 + 1] := cos_h;
-          sin_p[dim + d * 2] := sin_h;
-          sin_p[dim + d * 2 + 1] := sin_h;
-      end;
-
-      (* Axis 2 (dims 64-95): W position (x/width) *)
-      for d := 0 to halfdim-1 do begin
-          angle_w := wx * freqs[d];
-          cos_w := cos(angle_w);
-          sin_w := sin(angle_w);
-          cos_p[dim * 2 + d * 2] := cos_w;
-          cos_p[dim * 2 + d * 2 + 1] := cos_w;
-          sin_p[dim * 2 + d * 2] := sin_w;
-          sin_p[dim * 2 + d * 2 + 1] := sin_w;
-      end;
-
-      (* Axis 3 (dims 96-127): L position = 0, so cos=1, sin=0 *)
-      for d := 0 to dim -1  do begin
-          cos_p[dim * 3 + d] := 1.0;
-          sin_p[dim * 3 + d] := 0.0;
-      end
-    end
-  end
-end;
-
-class procedure TQNNSingleOPS.QNNComputeRoPEText(const cosDst, sinDst: PSingle; const txt_seq, axis_dim: longint; const theta: Single);
-var
-  half_axis, head_dim, d, s, pos: longint;
-  cos_p: PSingle;
-  sin_p: PSingle;
-  angle, cos_l, sin_l: Single;
-  freqs : array[0..15]of Single;
-begin
-  half_axis := axis_dim div 2;
-  head_dim := axis_dim * 4;
-  for d := 0 to half_axis -1 do
-    freqs[d] := 1.0 / power(theta, (2 * d) / axis_dim);
-  for s := 0 to txt_seq -1 do
-    begin
-      cos_p := cosDst+s * head_dim;
-      sin_p := sinDst+s * head_dim;
-      for d := 0 to axis_dim * 3 -1 do
-        begin
-            cos_p[d] := 1.0;
-            sin_p[d] := 0.0
-        end;
-      for d := 0 to half_axis -1 do
-        begin
-          angle := s * freqs[d];
-          cos_l := cos(angle);
-          sin_l := sin(angle);
-          pos := axis_dim*3 + d*2;
-          cos_p[pos]     := cos_l;
-          cos_p[pos + 1] := cos_l;
-          sin_p[pos]     := sin_l;
-          sin_p[pos + 1] := sin_l
-        end
-    end
 end;
 
 class procedure TQNNSingleOPS.qscale(N:int64; alpha:single; X:PSingle; incX:int64);  WINAPI;
@@ -1989,7 +1797,7 @@ begin
   i2c_ext := procedure(idx: IntPtr; ptr: Pointer)
   {$endif}
   var
-    kernel_row, kernel_col, output_col, output_row, input_row, input_col, i: NativeInt;
+    kernel_row, kernel_col, output_col, output_row, input_row, input_col, i, first, last: NativeInt;
     d_im, d_col: PSingle;
   begin
     d_im := im + imOffset + channel_size * idx;
@@ -1998,22 +1806,22 @@ begin
       for kernel_col := 0 to kernelWidth - 1 do
         begin
           //fillChar(d_col^, output_w*output_h*sizeOf(single), #0);
-          input_row := -padHeight + kernel_row * dilationY;
+          input_row := -padHeight{temp} + kernel_row * dilationY;
           for output_row := 0 to output_h - 1 do  begin
             if (NativeUInt(input_row) < NativeUInt(aHeight)) then begin
-              input_col := -padWidth + kernel_col * dilationX;
-              if (strideX=1) then begin
-                //fillchar(d_col[0], output_w*SizeOf(d_col^), #0);
-                move(d_im[input_row*aWidth + ord(input_col>=0)*input_col], d_col[ord(input_col<0)*abs(input_col)], (output_w-abs(input_col))*sizeof(d_col^));
-              end
+              input_col := -padWidth{temp} + kernel_col * dilationX;
+              FillChar(d_col^, output_w*SizeOf(Single), #0);
+              first := 0;
+              if input_col < 0 then
+                  first := (-input_col + strideX - 1) div strideX;
+              if (aWidth-1 >= input_col) then
+                  last := min(output_w-1, (aWidth-1-input_col) div strideX)
               else
-                for output_col:=0 to output_w-1 do  begin
-                  i := output_col*strideX + input_col;
-                  d_col[output_col] := ord(NativeUInt(i) < NativeUInt(aWidth))*d_im[input_row*aWidth + i];
-                end; // or use the following (UnOptimized)
-            end
-            else
-              //fillchar(d_col^, output_w*SizeOf(d_col^), #0)
+                  last := -1;
+              if (last >= first) then
+                QNNCopyStrided(d_col + first, 1, d_im + input_row*aWidth + first*strideX + input_col, strideX, last-first+1);
+            end else
+              //FillChar(d_col^, output_w*SizeOf(Single), #0)
               ;
             Inc(d_col, output_w);
             Inc(input_row, strideY);
@@ -2024,6 +1832,7 @@ begin
   {$ifdef FPC}
 begin
   {$endif}
+
   output_w := (aWidth + 2 * padWidth - (dilationX * (kernelWidth - 1) + 1)) div strideX + 1;
   output_h := (aHeight + 2 * padHeight - (dilationY * (kernelHeight - 1) + 1)) div strideY + 1;
   channel_size := aHeight * aWidth;
@@ -2081,10 +1890,11 @@ begin
       mt);
 end;
 
-{$define USE_IM2Col}
+{.$define USE_IM2Col}
 class procedure TQNNSingleOPS.QNNConv2d(const dst, src, weights, bias: PSingle; const in_ch,
   out_ch, H, W, kH, kW, stride, padding: longint; const batch: longint);
 const MAX_COL_SIZE = 256 * 1024 * 1024;
+  DILATION = 1;
 var
   outW, outH, kSize, imColSize, filters, outImgSize
   , k, inVolume, b, c, strideA, strideB, strideC: integer;
@@ -2097,15 +1907,15 @@ var
   SS, WW, DD : PSingle;
 begin
   SS := src; WW := weights; DD := dst;
-  oc := idx div out_ch;
+  oc := idx div outH;
   oh := idx mod outH;
   for ow := 0 to outW-1 do begin
       if assigned(bias) then sum := bias[oc] else sum := 0.0;
       for ic := 0 to in_ch-1 do
           for kernel_row := 0 to kH-1 do
               for kernel_col := 0 to KW-1 do begin
-                  ih := oh * stride - padding + kernel_row;
-                  iw := ow * stride - padding + kernel_col;
+                  ih := oh * stride - padding + kernel_row*dilation;
+                  iw := ow * stride - padding + kernel_col*dilation;
 
                   if (ih >= 0) and (ih < H) and (iw >= 0) and (iw < W) then begin
                       in_idx := b * in_ch * H * W + ic * H * W + ih * W + iw;
@@ -2122,20 +1932,20 @@ end;
 var
   i:longint;
 {$else}
-    col_size, {max_col_size, }tile_col_size, row_size: IntPtr;
+    col_size, {max_col_size, tile_col_size,} row_size: IntPtr;
     col, col2: TMemoryBlock;
     col_ptr, in_b, out_b, out_tile, out_ch_ptr: PSingle;
     tile_rows, tile_start, tile_end, tile_h, tile_pixels,
       col_row, ic, kernel_row, kernel_col, oh, ow, ih, iw, {col_idx, }oc, i, outSpatial,
-      input_col: longint;
+      input_col, first, last: longint;
     b_val: single;
 {$endif}
 begin
   assert(assigned(dst) and assigned(src) and assigned(weights), 'ERROR : dst, src and weights must be assigned');
 
+  outH := (H + 2 * padding - (kH-1)*dilation - 1) div stride + 1;
+  outW := (W + 2 * padding - (kW-1)*dilation - 1) div stride + 1;
 {$if defined(USE_NAIVE)}
-  outH := (H + 2 * padding - kH) div stride + 1;
-  outW := (W + 2 * padding - kW) div stride + 1;
   // Naive implementation with threadings (fallback)
   for b := 0 to batch-1 do
     {$ifdef USE_MULTITHREADING}
@@ -2166,8 +1976,7 @@ begin
               //end;
   exit;
 {$else}
-    outH := (H + 2 * padding - kH) div stride + 1;
-    outW := (W + 2 * padding - kW) div stride + 1;
+    assert ((outH > 0) and (outW > 0), '[Conv2d] Invalid argments');
     outSpatial := outH*outW;
     col_size := in_ch * kH * kW * outH * outW;
 
@@ -2180,10 +1989,10 @@ begin
             if tile_rows < 1 then
                 tile_rows := 1
         end;
-    tile_col_size := in_ch * kH * kW * tile_rows * outW;
+    //tile_col_size := in_ch * kH * kW * tile_rows * outW;
     {$else}
     {$endif}
-    if KH*KW<>1 then
+    if (KH*KW<>1) or ((stride<>1) or (padding<>0) or (tile_rows<>outH)) then
        col := TMemoryBlock.Create([in_ch, kH, kW, tile_rows, outW], 'IM2COL '+ TGUID.NewGuid.ToString());
       //col2 := TMemoryBlock.Create([in_ch, kH, kW, tile_rows, outW]);
 
@@ -2198,41 +2007,37 @@ begin
           tile_h := tile_end-tile_start;
           tile_pixels := tile_h * outW;
           col_row := 0;
-          if KH*KW=1 then // if pointwise conv
-            col.assignPtr(in_b, [in_ch, kH, kW, tile_rows, outW])
-          else
           {$if defined(USE_IM2COL)}
+          if (KH*KW=1) and (stride=1) and (padding=0) and (tile_rows=outH) then
+            col.assignPtr(in_b, [in_ch, kH, kW, tile_rows, outW])   // zero-copy view (original shortcut)
+          else
             QNNIm2Col(in_ch, H, W, KH, KW, padding, padding, stride, stride, 1, 1, in_b, col);
           {$else}
+          if (KH*KW=1) and (stride=1) and (padding=0) and (tile_rows=outH) then
+            col.assignPtr(in_b, [in_ch, kH, kW, tile_rows, outW])   // zero-copy view (original shortcut)
+          else
             for ic := 0 to in_ch -1 do
               for kernel_row := 0 to kH -1 do
                 for kernel_col := 0 to kW -1 do begin
                   for oh := tile_start to tile_end -1 do begin
                     ih := oh * stride + kernel_row - padding;
                     //col_idx := col_row * tile_pixels+(oh-tile_start) * outW;
+                    ih := oh * stride + kernel_row*dilation - padding;
                     col_ptr := col + (col_row * tile_pixels+(oh-tile_start) * outW);
-                    input_col := kernel_col - padding;
-                    if (longword(ih) < longword(H)) then
-                      if stride=1 then begin
+                    if (longword(ih) < longword(H)) then begin
                         FillChar(col_ptr[0], outW*sizeof(Single), #0);
-                        move(in_b[ic*H*W + ih*W + ord(input_col>=0)*input_col], col_ptr[ord(input_col<0)*abs(input_col)], (outW-abs(input_col))*sizeof(Single))
-                        //for ow := 0 to outW -1 do begin
-                        //  iw := ow -padding + kernel_col;
-                        //  if (longword(iw) < longword(W)) then
-                        //    col_ptr[ow] := in_b[ic * H * W+ih * W+iw]
-                        //  //else
-                        //  //  col_ptr[ow] := 0.0
-                        //end
-                      end else
-                        for ow := 0 to outW -1 do begin
-                          iw := ow * stride  - padding+kernel_col;
-                          if (longword(iw) < longword(W)) then
-                            col_ptr[ow] := in_b[ic * H * W+ih * W+iw]
-                          else
-                            col_ptr[ow] := 0.0
-                        end
-                    else
-                      FillChar(col_ptr[0], outW*sizeof(Single), #0);
+                        input_col := kernel_col*dilation - padding;
+                        first := 0;
+                        if input_col < 0 then
+                            first := (-input_col + stride - 1) div stride;
+                        if (W-1 >= input_col) then
+                            last := min(outW-1, (W-1-input_col) div stride)
+                        else
+                            last := -1;
+                        if (last >= first) then
+                            QNNCopyStrided(col_ptr + first, 1, in_b + ic*H*W + ih*W + first*stride + input_col, stride, last-first+1);  // [NEW] one path for all stride/dilation; move internally when stride=1
+                    end else                                            // [DEL] replaced: old stride=1 clamped-move fast path AND the per-element ow loop (with its commented references)
+                        FillChar(col_ptr[0], outW*sizeof(Single), #0);
                   end;
                   inc(col_row)
                 end;
@@ -2254,17 +2059,19 @@ begin
           end
     end;
     col.free;
-    col2.free;
+    //col2.free;
 {$endif}
 end;
 
-class procedure TQNNSingleOPS.QNNNorm(const N: longint; const dst, src: PSingle; const weights: PSingle; const stride: longint);
+class procedure TQNNSingleOPS.QNNNorm(const N: longint; const dst,
+  src: PSingle; const weights: PSingle; const stride: longint;
+  const isPopulation: boolean);
 var
   mean, invStdDev: Single;
   i:longint;
 begin
   mean := QNNMean(N, src, stride);
-  invStdDev := 1/sqrt(QNNVariance(N, src, mean, stride) + EPSILON);
+  invStdDev := 1/sqrt(QNNVariance(N, src, mean, stride, isPopulation) + EPSILON);
   if assigned(weights) then
     if stride=1 then
       QNNFusedBiasMulScale(dst, src, weights, -mean, invStdDev, N)
@@ -2281,6 +2088,36 @@ begin
     else
       for i:=0 to N-1 do
         dst[i*stride] := (src[i*stride]-mean)*invStdDev
+end;
+
+class procedure TQNNSingleOPS.QNNNormRows(const dst, src, weights: PSingle;
+  const rows, dim: integer; const isPopulation: boolean);
+var r: longint;
+begin
+  for r :=0 to rows-1 do
+      QNNNorm(dim, dst + r*dim, src + r*dim, weights, 1, isPopulation);
+end;
+
+class procedure TQNNSingleOPS.QNNMeansVars(const src, means, vars: PSingle;
+  const rows, dim: integer; const batch: integer; const isPopulation: boolean);
+var
+  b, r, idx : longint;
+  s, v : single;
+begin
+  for r:=0 to rows-1 do begin
+    s := 0;
+    for b:=0 to batch-1 do begin
+      s := s + QNNSum(dim, src + (b*rows + r)*dim, 1);
+    end;
+    s := s / (batch*dim);
+    means[r] := s;
+
+    v := 0;
+    for b:=0 to batch-1 do begin
+      v := v + QNNVariance(dim, src + (b*rows + r)*dim, s, 1, isPopulation);
+    end;
+    vars[r] := v;
+  end;
 end;
 
 class procedure TQNNSingleOPS.QNNRMSNorm(const N: longint; const dst, src: PSingle; const weights: PSingle; const stride: longint);
@@ -2311,7 +2148,7 @@ begin
 
 end;
 
-class procedure TQNNSingleOPS.QNNRMSNormRows(const dst, src, weight: PSingle; const rows, dim: integer);
+class procedure TQNNSingleOPS.QNNRMSNormRows(const dst, src, weights: PSingle; const rows, dim: integer);
 var
    r
    //, i
@@ -2321,11 +2158,19 @@ var
 begin
   // todo RMS_NORM Simdify
   for r :=0 to rows-1 do
-      QNNRMSNorm(dim, dst + r*dim, src + r*dim, weight, 1);
+      QNNRMSNorm(dim, dst + r*dim, src + r*dim, weights, 1);
 
 end;
 
-class procedure TQNNSingleOPS.QNNTanh(const dst: PSingle; const N: longint);
+class procedure TQNNSingleOPS.QNNTanh(const dst, src: PSingle; const N: longint);
+var
+  i: Integer;
+begin
+  for i:=0 to N-1 do
+    dst[i] := tanh(src[i])
+end;
+
+class procedure TQNNSingleOPS.QNNTanhInplace(const dst: PSingle; const N: longint);
 var
   i: Integer;
 begin
@@ -2339,6 +2184,7 @@ var
   rmsInv:Single;
   i, j, d:longint;
 begin
+{
   for i := 0 to seq-1 do begin
       for j := 0 to heads-1 do begin
           (* Q normalization *)
@@ -2369,6 +2215,9 @@ begin
 
       end
   end
+}
+  QNNNormRows(Q, Q, QWeights, seq*heads, headDim);
+  QNNNormRows(K, K, KWeights, seq*heads, headDim);
 
 end;
 
@@ -2377,16 +2226,22 @@ var
   s:longint;
   head : PSingle;
 begin
-  for s:= 0 to seq-1 do begin
-    head := dst + s*heads*headDim;
-    QNNRMSNormRows(head, head, normWeights, heads, headDim);
-  end;
+  //for s:= 0 to seq-1 do begin
+  //  head := dst + s*heads*headDim;
+  //  QNNRMSNormRows(head, head, normWeights, heads, headDim);
+  //end;
+  QNNNormRows(dst, dst, normWeights, seq*heads, headDim);
 end;
 
+//src,dst dimensions = [batch, num_groups, channels_per_group, h, w]
+//                           ^ ---------- channels ----------^
+//gamma, beta dimensions = [num_groups, channel_per_group]
 class procedure TQNNSingleOPS.QNNGroupNorm(const dst, src, gamma, beta : PSingle; const batch, channels, H, W, num_groups:integer);
 var
   channels_per_group, spatial, b, g
-  , count, c_start, c_end, c, idx, i: integer;
+  , count
+  , c_start, c_end
+  , c, idx, i: integer;
   mean, diff, variance, std_inv, norm : Single;
   src1, dst1 : PSingle;
 begin
@@ -2395,8 +2250,8 @@ begin
     // todo group norm simdify
     for b := 0 to batch-1 do begin
         for g := 0 to num_groups-1 do begin
-            c_start := g * channels_per_group;
-            c_end := c_start + channels_per_group;
+            //c_start := g * channels_per_group;
+            //c_end := c_start + channels_per_group;
 
             //mean := 0.0;
             //count := 0;
@@ -2409,9 +2264,6 @@ begin
             //end;
             //mean := mean/count;
 
-            src1 := src + b*channels*spatial + c_start*spatial;
-            dst1 := dst + b*channels*spatial + c_start*spatial;
-            mean :=QNNMean(spatial*channels_per_group, src1, 1);
 
             //variance := 0.0;
             //for c := c_start to c_end-1 do begin
@@ -2422,16 +2274,22 @@ begin
             //    end
             //end;
             //variance := variance / count;
-            variance := QNNVariance(spatial*channels_per_group, src1, mean);
+
+            c_start := g * channels_per_group;
+            src1 := src + b*channels*spatial + c_start*spatial;
+            dst1 := dst + b*channels*spatial + c_start*spatial;
+            mean :=QNNMean(channels_per_group*spatial, src1, 1);
+            variance := QNNVariance(channels_per_group*spatial, src1, mean);
 
             std_inv := 1.0 / sqrt(variance + EPSILON);
 
             for c:= 0 to channels_per_group-1 do
-              QNNFusedScaleBias(dst1 + c*spatial, src1 + c*spatial, gamma[c+c_start]*std_inv, beta[c+c_start] - mean*gamma[c+c_start]*std_inv, spatial);
+              QNNFusedScaleBias(dst1 + c*spatial, src1 + c*spatial, gamma[c_start + c]*std_inv, beta[c_start + c] - mean*gamma[c_start + c]*std_inv, spatial);
+
             //for c := c_start to c_end-1 do begin
             //  for i := 0 to spatial-1 do begin
             //    idx := b*channels*spatial + c * spatial + i;
-            //    dst[idx] := src[idx]*gamma[c]*std_inv - mean*gamma[c]*std_inv + beta[c];
+            //    dst[idx] := (src[idx] - mean)*std_inv*gamma[c] + beta[c];
             //  end
             //end
         end
@@ -2535,12 +2393,13 @@ var
 begin
 
   // todo siluMul priority simdify
-  {$if defined(CPUX64) and defined(USE_AVX2)}
+  {$if defined(CPUX64) and defined(_USE_AVX2)}
   sSiLU_avx2(N, gate, up, nil, gate);
   {$else}
   for i := 0 to N-1 do begin
     val := gate[i];
-    gate[i] := (val / (single(1.0) + fast_exp(-val))) * up[i];
+    //gate[i] := (val / (single(1.0) + fast_exp(-val))) * up[i];
+    gate[i] := (val / (single(1.0) + exp(-val))) * up[i];
   end
   {$endif}
 end;
@@ -2560,8 +2419,8 @@ begin
   max_val := QNNMax(N, x);
   sum := 0.0;
   for i := 0 to N-1 do begin
-      x[i] := fast_exp(x[i]-max_val);
-      //x[i] := exp(x[i]-max_val);
+      //x[i] := fast_exp(x[i]-max_val);
+      x[i] := exp(x[i]-max_val);
       sum := sum + x[i]
   end;
   inv_sum := single(1.0) / sum;
@@ -2648,7 +2507,8 @@ end;
  * This is the naive implementation that materializes the full seq_q x seq_k
  * attention matrix. Used only for small sequences; the transformer's main
  * attention path uses flash_attention() or the GPU kernel instead. *)
-class procedure TQNNSingleOPS.QNNAttention(const dst, Q, K, V: PSingle; const batch, heads, seq_q, seq_k, head_dim: longint; const scale: Single);
+class procedure TQNNSingleOPS.QNNAttention(const dst, Q, K, V: PSingle;
+  const batch, heads, seq_q, seq_k, head_dim: longint; scale: Single);
 var
     scores, qq, kk, vv, o: PSingle;
     b, h, i, j, d: longint;
@@ -2658,18 +2518,19 @@ begin
     if length(workspace) < seq_q*seq_k then
       setlength(workspace, seq_q*seq_k);
     scores := pointer(workspace);
+    if scale = 0 then scale := 1/sqrt(head_dim);
     for b := 0 to batch -1 do
         for h := 0 to heads -1 do
             begin
-                qq := Q+(b * heads+h) * seq_q * head_dim;
-                kk := K+(b * heads+h) * seq_k * head_dim;
-                vv := V+(b * heads+h) * seq_k * head_dim;
-                o := dst+(b * heads+h) * seq_q * head_dim;
+                qq := Q +(b*seq_q*heads + h) * head_dim;
+                kk := K +(b*seq_k*heads + h) * head_dim;
+                vv := V +(b*seq_k*heads + h) * head_dim;
+                o := dst+(b*seq_q*heads + h) * head_dim;
                 {$if 1=1}
                 cblas_gemm(CblasRowMajor, CblasNoTrans, CblasTrans,
                                           seq_q, seq_k, head_dim,
-                                          scale,  qq, head_dim,
-                                          kk, head_dim,
+                                          scale,  qq, heads*head_dim,
+                                          kk, heads*head_dim,
                                           0, scores, seq_k);
                 //if scale<>1 then QNNScale(scores, scores, scale, seq_q*seq_k);
                 {$else}
@@ -2678,7 +2539,7 @@ begin
                         begin
                             dot := 0.0;
                             for d := 0 to head_dim -1 do
-                                dot := dot + (qq[i * head_dim+d] * kk[j * head_dim+d]);
+                                dot := dot + (qq[i*heads*head_dim+d] * kk[j*heads*head_dim+d]);
                             scores[i * seq_k+j] := dot * scale
                         end;
                 {$endif}
@@ -2687,16 +2548,16 @@ begin
                 cblas_gemm(CblasRowMajor, CblasNoTrans, CblasNoTrans,
                                           seq_q, head_dim, seq_k,
                                           1, scores, seq_k,
-                                          vv, head_dim,
-                                          0, o, head_dim);
+                                          vv, heads*head_dim,
+                                          0, o, heads*head_dim);
                 {$else}
                 for i := 0 to seq_q -1 do
                     for d := 0 to head_dim -1 do
                         begin
                             sum := 0.0;
                             for j := 0 to seq_k -1 do
-                                sum := sum + (scores[i*seq_k + j] * vv[j*head_dim + d]);
-                            o[i * head_dim+d] := sum
+                                sum := sum + (scores[i*seq_k + j] * vv[j*heads*head_dim + d]);
+                            o[i * heads*head_dim+d] := sum
                         end
                 {$endif}
             end;
@@ -2725,7 +2586,8 @@ end;
  * out: [seq_q, head_dim]
  * Uses O(head_dim) working memory per query instead of O(seq_k).
  *)
-class procedure TQNNSingleOPS.QNNFlashAttentionHead(const dst, Q, K, V: PSingle; const seq_q, seq_k, head_dim: longint; const scale: Single);
+class procedure TQNNSingleOPS.QNNFlashAttentionHead(const dst, Q, K,
+  V: PSingle; const seq_q, seq_k, head_dim: longint; const scale: Single);
 var
     i, d, j: longint;
     q_row, o_row, k_row, v_row: PSingle;
@@ -2736,7 +2598,7 @@ begin
         begin
             q_row := Q   + i*head_dim;
             o_row := dst + i*head_dim;
-            max_score := -1;
+            max_score := 0.0;
             sum_exp := 0.0;
             QNNFill(o_row, 0, head_dim);
             //for d := 0 to head_dim -1 do
@@ -2770,8 +2632,10 @@ begin
                             //    o_row[d] := o_row[d] + (weight * v_row[d])
                         end
                 end;
-            inv_sum := single(1.0) / sum_exp;
-            cblas_scal(head_dim, inv_sum, o_row, 1);
+            if sum_exp > 0 then begin
+              inv_sum := single(1.0) / sum_exp;
+              cblas_scal(head_dim, inv_sum, o_row, 1);
+            end;
             //for d := 0 to head_dim -1 do
             //    o_row[d] := o_row[d] * inv_sum
         end
@@ -2844,7 +2708,8 @@ begin
                     new_max := tile_max
                 else
                     new_max := old_max;
-                if old_max > -1 then begin
+                //if old_max > -1 then begin
+                if (sum_exps[i] > 0) and (new_max <> old_max) then begin
                     correction := fast_exp(old_max-new_max);
                     //correction := exp(old_max-new_max);
                     sum_exps[i] := sum_exps[i] * correction;
@@ -2868,7 +2733,8 @@ begin
         k_start := k_start + k_tile_size
     end;
     for i := 0 to seq_q -1 do  begin
-        cblas_scal(head_dim, single(1.0)/sum_exps[i], dst+i*head_dim, 1);
+         if sum_exps[i] > 0 then
+           cblas_scal(head_dim, single(1.0)/sum_exps[i], dst+i*head_dim, 1);
         //inv_sum := 1.0 / sum_exps[i];
         //o_row := dst+i * head_dim;
         //for d := 0 to head_dim -1 do
@@ -2887,7 +2753,8 @@ end;
  *
  * Memory usage: O(seq_q + tile_size�) instead of O(seq_q * seq_k)
  *)
-class procedure TQNNSingleOPS.QNNFlashAttention(const dst, Q, K, V: PSingle; const heads, seq_q, seq_k, head_dim: longint; const scale: Single);
+class procedure TQNNSingleOPS.QNNFlashAttention(const dst, Q, K, V: PSingle;
+  const batch, heads, seq_q, seq_k, head_dim: longint; scale: Single);
 const
     q_tile_size = 32;
     k_tile_size = 64;
@@ -2898,10 +2765,7 @@ var
 
     //scores : PSingle;
 begin
-  //tile_scores := PSingle(malloc(q_tile_size * k_tile_size * sizeof(float)));
-  hidden := heads * head_dim;
-  if length(workspace) < 2*head_dim*(seq_k+seq_q) then
-    setLength(workspace, 2*head_dim*(seq_k+seq_q));
+  if scale =0 then scale := 1/sqrt(head_dim);
 
 (*
   scores := pointer(workspace);
@@ -2931,8 +2795,16 @@ begin
   end;
   exit;
 *)
+  //tile_scores := PSingle(malloc(q_tile_size * k_tile_size * sizeof(float)));
+  hidden := heads * head_dim;
+  if scale = 0 then scale := 1/sqrt(head_dim);
 
-  off :=0;
+  //if length(workspace) < 2*head_dim*(seq_k+seq_q) then
+  //    setLength(workspace, 2*head_dim*(seq_k+seq_q));
+  if length(workspace) < 2*head_dim*(seq_k+seq_q) + 2*seq_q then
+      setLength(workspace, 2*head_dim*(seq_k+seq_q) + 2*seq_q);
+
+  off := 2*seq_q;   // [0..2*seq_q) is reserved for QNNFlashAttentionHeadTiled's max_scores/sum_exps
   Q_contig   := @workspace[off]; inc(off, seq_q*head_dim);
   K_contig   := @workspace[off]; inc(off, seq_k*head_dim);
   V_contig   := @workspace[off]; inc(off, seq_k*head_dim);
@@ -2986,11 +2858,238 @@ begin
   end;
 end;
 
+//RoPE (Rotary Position Embeddings)
+{
+class procedure TQNNSingleOPS.QNNComputeRoPE2(const dst: PSingle; const maxSeq,
+  dim: longint; const theta: Single);
+var
+  pos, i, halfdim, d:longint;
+  freq, angle:Single;
+begin
+  halfdim := dim div 2;
+  for pos := 0 to maxSeq-1 do begin
+      d := pos*dim;
+      for i :=0 to halfdim-1 do begin
+          freq  := 1.0 / power(theta, (2*i)/dim);
+          angle := pos*freq;
+          inc(d, 2);
+          dst[d]     := cos(angle);
+          dst[d + 1] := Sin(angle);
+      end;
+  end;
+end;
+}
+// stride must be is either 1 or 2
+class procedure TQNNSingleOPS.QNNComputeRoPE(const cosOut, sinOut: PSingle;
+  const maxSeqLen, headDim: longint; const theta: Single; const stride: longint);
+var
+  half_dim, pos, i, start:longint;
+  freq, angle : Single;
+begin
+  assert(cosOut<>sinOut,'ERROR QNNComputeRoPE : outputs cannot be the same for sinOut and cosOut');
+  half_dim := headDim div 2;
+  for pos := 0 to maxSeqLen-1 do begin
+    start := pos * half_dim;
+    for i := 0 to half_dim-1 do begin
+        freq  := 1.0 / power(theta, (2*i) / headDim);
+        angle := pos * freq;
+        cosOut[start + i*stride] := cos(angle);
+        sinOut[start + i*stride] := sin(angle);
+    end
+  end;
+end;
+
+{
+class procedure TQNNSingleOPS.QNNComputeRoPE2D(const cosDst, sinDst: PSingle;
+  const patch_h, patch_w, dim: longint; const theta: Single;
+  const offset_t: longint);
+var
+  d, hy, wx, pos, halfdim:longint;
+  cos_p, sin_p : PSingle;
+  angle_h, angle_w, cos_h, cos_w, sin_h, sin_w: Single;
+  freqs: array[0..15] of Single;
+begin
+  halfdim := dim div 2;  (* 16 dims per half-axis *)
+  //int seq = patch_h * patch_w;
+  //(void)seq;
+
+  (* Precompute base frequencies on stack (axis_dim is always 32, half_axis=16) *)
+  for d:= 0 to halfdim-1 do
+    freqs[d] := 1 / power(theta, (2*d) / dim);
+
+  for hy := 0 to patch_h-1 do begin
+    for wx := 0 to patch_w-1 do begin
+      pos := hy * patch_w + wx;
+      cos_p := cosDst + pos*dim*4;  (* 4 axes * 32 dims each = 128 *)
+      sin_p := sinDst + pos*dim*4;
+
+      (* Axis 0 (dims 0-31): T position = 0, so cos=1, sin=0 *)
+      for d := 0 to dim-1 do begin
+        cos_p[d] := 1.0;
+        sin_p[d] := 0.0;
+      end;
+
+      (* Axis 1 (dims 32-63): H position (y/height)
+       * Python RoPE stacks [cos, -sin, sin, cos] as 2x2 matrix per freq.
+       * For apply_rope: out = [[cos, -sin], [sin, cos]] @ [x0, x1]
+       * We store cos/sin per pair and apply_rope_2d handles the rotation.
+       *)
+      for d := 0 to halfdim-1 do begin
+          angle_h := hy * freqs[d];
+          cos_h := cos(angle_h);
+          sin_h := sin(angle_h);
+          (* Each frequency contributes to a pair of dimensions *)
+          pos := dim + d*2;
+          cos_p[pos] := cos_h;
+          cos_p[pos + 1] := cos_h;
+          sin_p[pos] := sin_h;
+          sin_p[pos + 1] := sin_h;
+      end;
+
+      (* Axis 2 (dims 64-95): W position (x/width) *)
+      for d := 0 to halfdim-1 do begin
+          angle_w := wx * freqs[d];
+          cos_w := cos(angle_w);
+          sin_w := sin(angle_w);
+          pos := dim*2 + d*2;
+          cos_p[pos] := cos_w;
+          cos_p[pos + 1] := cos_w;
+          sin_p[pos] := sin_w;
+          sin_p[pos + 1] := sin_w;
+      end;
+
+      (* Axis 3 (dims 96-127): L position = 0, so cos=1, sin=0 *)
+      for d := 0 to dim -1  do begin
+          pos := dim*3 + d;
+          cos_p[pos] := 1.0;
+          sin_p[pos] := 0.0;
+      end
+    end
+  end
+
+end;
+}
+class procedure TQNNSingleOPS.QNNComputeRoPE2D(const cosDst, sinDst: PSingle;
+  const patch_h, patch_w, dim: longint; const theta: Single;
+  const offset_t: longint);
+var
+  d, hy, wx, pos, halfdim:longint;
+  cos_p, sin_p : PSingle;
+  angle_h, angle_w, angle_t, cos_h, cos_w, cos_t, sin_h, sin_w, sin_t: Single;
+  freqs: array[0..15] of Single;
+begin
+  assert(dim<=32,'ERROR QNNComputeRoPE2D : [dim] is out of range');
+  halfdim := dim div 2;  (* 16 dims per half-axis *)
+  //int seq = patch_h * patch_w;
+  //(void)seq;
+
+  (* Precompute base frequencies on stack (axis_dim is always 32, half_axis=16) *)
+  for d:= 0 to halfdim-1 do
+    freqs[d] := 1 / power(theta, (2*d) / dim);
+
+  for hy := 0 to patch_h-1 do begin
+    for wx := 0 to patch_w-1 do begin
+      pos := hy * patch_w + wx;
+      cos_p := cosDst + pos*dim*4;  (* 4 axes * 32 dims each = 128 *)
+      sin_p := sinDst + pos*dim*4;
+
+
+      if offset_t=0 then
+        (* Axis 0 (dims 0-31): T position = 0, so cos=1, sin=0 *)
+        for d := 0 to dim-1 do begin
+          cos_p[d] := 1.0;
+          sin_p[d] := 0.0;
+        end
+      else
+        (* Axis 0 (dims 0-31): T position = t_offset (non-zero for refs) *)
+        for d := 0 to halfdim-1 do begin
+            angle_t := offset_t * freqs[d];
+            cos_t := cos(angle_t);
+            sin_t := sin(angle_t);
+            pos := d*2;
+            cos_p[pos] := cos_t;
+            cos_p[pos + 1] := cos_t;
+            sin_p[pos] := sin_t;
+            sin_p[pos + 1] := sin_t;
+        end;
+
+      for d := 0 to halfdim-1 do begin
+          angle_h := hy * freqs[d];
+          cos_h := cos(angle_h);
+          sin_h := sin(angle_h);
+          (* Each frequency contributes to a pair of dimensions *)
+          pos := dim + d*2;
+          cos_p[pos] := cos_h;
+          cos_p[pos + 1] := cos_h;
+          sin_p[pos] := sin_h;
+          sin_p[pos + 1] := sin_h;
+      end;
+
+      (* Axis 2 (dims 64-95): W position (x/width) *)
+      for d := 0 to halfdim-1 do begin
+          angle_w := wx * freqs[d];
+          cos_w := cos(angle_w);
+          sin_w := sin(angle_w);
+          pos := dim*2 + d*2;
+          cos_p[pos] := cos_w;
+          cos_p[pos + 1] := cos_w;
+          sin_p[pos] := sin_w;
+          sin_p[pos + 1] := sin_w;
+      end;
+
+      (* Axis 3 (dims 96-127): L position = 0, so cos=1, sin=0 *)
+      for d := 0 to dim -1  do begin
+          pos := dim*3 + d;
+          cos_p[pos] := 1.0;
+          sin_p[pos] := 0.0;
+      end
+    end
+  end
+end;
+
+
+class procedure TQNNSingleOPS.QNNComputeRoPEText(const cosDst, sinDst: PSingle; const txt_seq, axis_dim: longint; const theta: Single);
+var
+  half_axis, head_dim, d, s, pos: longint;
+  cos_p: PSingle;
+  sin_p: PSingle;
+  angle, cos_l, sin_l: Single;
+  freqs : array[0..15]of Single;
+begin
+  assert(axis_dim<=32,'ERROR QNNComputeRoPEText : [head_dim] is out of range');
+  half_axis := axis_dim div 2;
+  head_dim := axis_dim * 4;
+  for d := 0 to half_axis -1 do
+    freqs[d] := 1.0 / power(theta, (2 * d) / axis_dim);
+  for s := 0 to txt_seq -1 do
+    begin
+      cos_p := cosDst+s * head_dim;
+      sin_p := sinDst+s * head_dim;
+      for d := 0 to axis_dim * 3 -1 do
+        begin
+            cos_p[d] := 1.0;
+            sin_p[d] := 0.0
+        end;
+      for d := 0 to half_axis -1 do
+        begin
+          angle := s * freqs[d];
+          cos_l := cos(angle);
+          sin_l := sin(angle);
+          pos := axis_dim*3 + d*2;
+          cos_p[pos]     := cos_l;
+          cos_p[pos + 1] := cos_l;
+          sin_p[pos]     := sin_l;
+          sin_p[pos + 1] := sin_l
+        end
+    end
+end;
+
 (* Apply precomputed RoPE (Rotary Position Embedding) in-place using the
  * split-half convention: dim d pairs with dim d+half for rotation. This is
  * the Flux convention (4-axis, split-half); Z-Image uses consecutive pairs
  * via a separate kernel. RoPE lets the transformer learn relative position
  * from the dot-product structure of Q and K. *)
+(*
 class procedure TQNNSingleOPS.QNNApplyRoPE(const dst, freqs: PSingle; const batch, seq, heads,
   head_dim: longint);
 var
@@ -3006,8 +3105,8 @@ begin
         for h := 0 to heads -1 do begin
             head := dst+((b * seq+s) * heads+h) * head_dim;
             for i := 0 to half_dim -1 do begin
-                cos_val := freqs[s*half_dim*2 + i*2];
-                sin_val := freqs[s*half_dim*2 + i*2+1];
+                cos_val := freqs[s*head_dim + i*2];
+                sin_val := freqs[s*head_dim + i*2+1];
                 x0 := head[i];
                 x1 := head[i+half_dim];
                 head[i]          := x0*cos_val - x1*sin_val;
@@ -3015,7 +3114,9 @@ begin
             end
         end
 end;
+*)
 
+(*
 class procedure TQNNSingleOPS.QNNApplyRoPE2(const dst, cosIn, sinIn: PSingle; const numHeads, headDim: longint);
 var
   halfDim, h, i :longint;
@@ -3033,90 +3134,122 @@ begin
     end;
   end;
 end;
+*)
 
-class procedure TQNNSingleOPS.QNNApplyRoPE3(const dst, cosIn, sinIn: PSingle; const seqLen, numHeads, headDim: longint);
+class procedure TQNNSingleOPS.QNNApplyRoPE(const dst, cosIn, sinIn: PSingle;
+  const seqLen, numHeads, headDim: longint; const interleaved: boolean);
 var
-  halfDim, s:longint;
+  halfDim, s, h, d, i, idx:longint;
+  head : PSingle;
+  x0, x1, cos_val, sin_val : single;
+  stride: longint;
 begin
   halfDim := headDim div 2;      // todo Priority SIMD
-  for s := 0 to seqLen-1 do
-    QNNApplyRope2(dst + s*numHeads*headDim, cosIn + s*halfDim, sinIn + s*halfDim, numHeads, headDim)
+  if interleaved then stride := 1 else stride := halfDim;
+  //for s := 0 to seqLen-1 do begin
+  for i := 0 to seqLen*numHeads-1 do begin
+    //s := i div numHeads;
+    //h := i mod numHeads;
+    DivMod(i, numHeads, s, h);
+    idx := s*halfDim;
+    //QNNApplyRope2(dst + s*numHeads*headDim, cosIn + s*halfDim, sinIn + s*halfDim, numHeads, headDim)
+    //for h:=0 to numHeads-1 do begin
+      head := dst + (s*numHeads + h)*headDim;
+
+      for d:=0 to halfDim-1 do begin
+        x0 := head[d];
+        x1 := head[d + stride];
+        cos_val := cosIn[idx + d];
+        sin_val := sinIn[idx + d];;
+        head[d]          := x0*cos_val - x1*sin_val;
+        head[d + stride] := x0*sin_val + x1*cos_val;
+      end;
+    //end;
+  end;
 end;
 
-class procedure TQNNSingleOPS.QNNApplyRoPEQK(const q, k, cos_cache, sin_cache: PSingle; const seq_len, num_q_heads, num_kv_heads, head_dim: longint);
+{
+class procedure TQNNSingleOPS.QNNApplyRoPEQK(const q, k, cosIn, sinIn: PSingle;
+  const seq_len, num_q_heads, num_kv_heads, head_dim: longint);
 var
-  half_dim, s, i, h : longint;
+  half_dim, s, i, h, pos : longint;
   x0, x1, cos_val, sin_val : double;
   q_head, k_head, cos_row, sin_row : PSingle;
 begin
-  half_dim := head_dim div 2;
+  //half_dim := head_dim div 2;
 
   (* Apply RoPE to Q *)
-  for s := 0 to seq_len-1 do begin
-      cos_row := cos_cache + s * half_dim;
-      sin_row := sin_cache + s * half_dim;
-
-      for h := 0 to num_q_heads-1 do begin
-          q_head := Q + s * num_q_heads * head_dim + h * head_dim;
-
-          for i := 0 to half_dim-1 do begin
-              x0 := q_head[i];
-              x1 := q_head[i + half_dim];
-              cos_val := cos_row[i];
-              sin_val := sin_row[i];
-              q_head[i]            := x0*cos_val - x1*sin_val;
-              q_head[i + half_dim] := x0*sin_val + x1*cos_val;
-          end;
-      end;
-  end;
+  //for s := 0 to seq_len-1 do begin
+  //    pos := s * half_dim;
+  //
+  //    for h := 0 to num_q_heads-1 do begin
+  //        q_head := Q + s * num_q_heads * head_dim + h * head_dim;
+  //
+  //        for i := 0 to half_dim-1 do begin
+  //            x0 := q_head[i];
+  //            x1 := q_head[i + half_dim];
+  //            cos_val := cosIn[pos + i];
+  //            sin_val := sinIn[pos + i];
+  //            q_head[i]            := x0*cos_val - x1*sin_val;
+  //            q_head[i + half_dim] := x0*sin_val + x1*cos_val;
+  //        end;
+  //    end;
+  //end;
+  QNNApplyRoPE(q, cosIn, sinIn, seq_len, num_q_heads, head_dim);
 
   (* Apply RoPE to K *)
-  for s := 0 to seq_len-1 do begin
-      cos_row := cos_cache + s * half_dim;
-      sin_row := sin_cache + s * half_dim;
+  //for s := 0 to seq_len-1 do begin
+  //    cos_row := cosIn + s * half_dim;
+  //    sin_row := sinIn + s * half_dim;
+  //
+  //    for h := 0 to num_kv_heads-1 do begin
+  //        k_head := K + s*num_kv_heads*head_dim + h*head_dim;
+  //
+  //        for i := 0 to half_dim-1 do begin
+  //            x0 := k_head[i];
+  //            x1 := k_head[i + half_dim];
+  //            cos_val := cos_row[i];
+  //            sin_val := sin_row[i];
+  //
+  //            k_head[i]            := x0*cos_val - x1*sin_val;
+  //            k_head[i + half_dim] := x0*sin_val + x1*cos_val;
+  //        end;
+  //    end;
+  //end;
+  QNNApplyRoPE(k, cosIn, sinIn, seq_len, num_kv_heads, head_dim);
 
-      for h := 0 to num_kv_heads-1 do begin
-          k_head := K + s*num_kv_heads*head_dim + h*head_dim;
-
-          for i := 0 to half_dim-1 do begin
-              x0 := k_head[i];
-              x1 := k_head[i + half_dim];
-              cos_val := cos_row[i];
-              sin_val := sin_row[i];
-
-              k_head[i]            := x0*cos_val - x1*sin_val;
-              k_head[i + half_dim] := x0*sin_val + x1*cos_val;
-          end;
-      end;
-  end;
 end;
+}
 
-
-class procedure TQNNSingleOPS.QNNApplyRoPE2D(const dst, cos_freq, sin_freq: PSingle; const seq, heads, head_dim, dim: longint);
-var s, d, h:longint;
+class procedure TQNNSingleOPS.QNNApplyRoPE2D(const dst, cos_freq,
+  sin_freq: PSingle; const seq, heads, head_dim: longint);
+var s, d, h, idx, i, half_dim:longint;
   cos_s, sin_s, vec :PSingle;
   cos_val,sin_val, x0, x1 : Single;
 begin
+  half_dim := head_dim div 2;
   //axis_dim;  (* head_dim = 128 = 4 * axis_dim (axis_dim = 32) *)
-  for s := 0 to seq-1 do begin         // todo priority SIMD
+  //for i := 0 to seq-1 do begin         // todo priority SIMD
+  for i := 0 to seq*heads-1 do begin         // todo priority SIMD
+    s := i div heads;
+    h := i mod heads;
     cos_s := cos_freq + s*head_dim;  (* [128] *)
     sin_s := sin_freq + s*head_dim;
 
-    for h := 0 to heads-1 do begin
+    //for h := 0 to heads-1 do begin
       vec := dst + (s*heads + h) * head_dim;
-
       (* Apply rotation to all 128 dims in pairs (0,1), (2,3), ... (126,127) *)
-      d := 0;
-      while d < head_dim do begin
-          cos_val := cos_s[d];  (* cos[d] == cos[d+1] due to repeat_interleave *)
-          sin_val := sin_s[d];
-          x0 := vec[d];
-          x1 := vec[d + 1];
-          (* Complex rotation: (x0 + i*x1) * (cos + i*sin) *)
-          vec[d] := x0 * cos_val - x1 * sin_val;
-          vec[d + 1] := x1 * cos_val + x0 * sin_val;
-          inc(d, 2)
-      end
+      for d := 0 to half_dim-1 do begin
+        idx := d*2;
+        cos_val := cos_s[idx];  (* cos[d] == cos[d+1] due to repeat_interleave *)
+        sin_val := sin_s[idx];
+        x0 := vec[idx];
+        x1 := vec[idx + 1];
+        (* Complex rotation: (x0 + i*x1) * (cos + i*sin) *)
+        vec[idx  ] := x0*cos_val - x1*sin_val;
+        vec[idx+1] := x0*sin_val + x1*cos_val;
+      //end;
+      //inc(d, 2)
     end
   end
 end;
@@ -3151,7 +3284,8 @@ begin
   assert(assigned(dst), 'ERROR : [dst] must be assigned!.');
   for r:=0 to dim-1 do
     for c := 0 to dim -1 do
-      if (c>r) or (assigned(mask) and not boolean(mask[c])) then dst[r*dim + c] := val
+      if (c>r) or (assigned(mask) and not boolean(mask[c])) then
+        dst[r*dim + c] := val
 
 end;
 
@@ -4252,11 +4386,18 @@ begin
   move(src^, dst^, N*sizeOf(Single))
 end;
 
+class procedure TQNNSingleOPS.QNNCopy(const dst, src: PByte; const N: integer);
+begin
+  move(src^, dst^, N)
+end;
+
 class procedure TQNNSingleOPS.QNNCopyStrided(const dst: PSingle; const dstStride: integer; const src: PSingle; const srcStride: integer; const N: integer);
 var i: integer;
 begin
   if dstStride*srcStride=1 then
     move(src^, dst^, N*sizeOf(Single))
+  else if dstStride=1 then
+    for i:=0 to N-1 do dst[i]:=src[i*srcStride]
   else
     for i:=0 to N-1 do dst[i*dstStride]:=src[i*srcStride]
 end;
@@ -4270,12 +4411,31 @@ begin
     for i:=0 to N-1 do dst[i*stride]:= val
 end;
 
-class procedure TQNNSingleOPS.QNNBroadcast(const dst: pointer; const src; const srcSize,
-  N: integer; const stride: integer);
+class procedure TQNNSingleOPS.QNNlinSpace(const dst: PSingle; const start,
+  stop: Single; const N: integer; const incEndPoint: boolean;
+  const stride: integer);
+var
+  i: longint;
+  delta, NN : single;
+begin
+  if (N<=0) then exit;
+  if start = stop then begin
+    QNNFill(dst, start, N, stride);
+    exit
+  end;
+  delta := stop - start;
+  if incEndPoint then NN := N - 1 else NN := N;
+  dst[0] := start;
+  for i:=1 to N-1 do
+    dst[i*stride] := start + delta * i / NN
+end;
+
+class procedure TQNNSingleOPS.QNNBroadcast(const dst: PSingle;
+  const src: PSingle; const srcSize, N: integer; const stride: integer);
 var i:integer;
 begin
    for i:= 0 to N-1 do
-       move(src, (PByte(dst)+ i*stride*srcSize)^, srcSize)
+       move(src^, dst[i*stride*srcSize], srcSize*sizeof(single))
 end;
 
 
@@ -4637,18 +4797,18 @@ initialization
         TQNNSingleOPS.cblas_sscal := cblas_sscal  ;
         TQNNSingleOPS.isUsingBlas := true;
   {$else}
-  //hBLASLib := LoadLibrary(blaslib);
-  //if hBLASLib=0 then
-  //  hBLASLib:=LoadLibrary('lib'+blaslib);
-  //if hBLASLib=0 then
-  //  hBLASLib:=LoadLibrary('lib'+blaslib+'.0');
-  //
-  //if hBLASLib=0 then
-  //  hBLASLib:=LoadLibrary(blaslib64);
-  //if hBLASLib=0 then
-  //  hBLASLib:=LoadLibrary('lib'+blaslib64);
-  //if hBLASLib=0 then
-  //  hBLASLib:=LoadLibrary('lib'+blaslib64+'.0');
+  hBLASLib := LoadLibrary(blaslib);
+  if hBLASLib=0 then
+    hBLASLib:=LoadLibrary('lib'+blaslib);
+  if hBLASLib=0 then
+    hBLASLib:=LoadLibrary('lib'+blaslib+'.0');
+
+  if hBLASLib=0 then
+    hBLASLib:=LoadLibrary(blaslib64);
+  if hBLASLib=0 then
+    hBLASLib:=LoadLibrary('lib'+blaslib64);
+  if hBLASLib=0 then
+    hBLASLib:=LoadLibrary('lib'+blaslib64+'.0');
 
   if (hBLASLib>0) then begin
     TQNNSingleOPS.cblas_sgemm   := getProcAddress(hBLASLib, 'cblas_sgemm');
@@ -4663,13 +4823,13 @@ initialization
     TQNNSingleOPS.openblas_get_config         :=  getProcAddress(hBLASLib, 'openblas_get_config');
     TQNNSingleOPS.openblas_get_corename       :=  getProcAddress(hBLASLib, 'openblas_get_corename');
   end;
-  TQNNSingleOPS.isUsingBlas := true;//true;//hBlaslib<>0;
+  TQNNSingleOPS.isUsingBlas := true;//hBlaslib<>0;
   if isConsole and (hBLASLIB<>0) then
     writeln('Using [', ansistring(TQNNSingleOPS.openblas_get_config()), ']');
   {$endif}
   randomize;
 
-  {$ifdef TEST_GEM_CPU}
+  {$ifdef TEST_GEMM_CPU}
  //for GEMM tesing
   randomize;
   A := TMemoryBlock.create([M,K], 'A');

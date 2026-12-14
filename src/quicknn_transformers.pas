@@ -229,7 +229,7 @@ type
     final_proj_weight: TSingles;         // [latent_channels, hidden]
     final_proj_weight_bf16: TBF16s;
 
-    rope_freqs: TSingles;                // [max_seq, head_dim/2, 2]  - legacy 1D
+    //rope_freqs: TSingles;                // [max_seq, head_dim/2, 2]  - legacy 1D
     rope_cos: TSingles;                  // [max_seq, axis_dim] - 2D cos frequencies
     rope_sin: TSingles;                  // [max_seq, axis_dim] - 2D sin frequencies
 
@@ -508,17 +508,17 @@ type
       work_alloc  : NativeInt; (* Total allocated *)
       max_seq : longint;                (* Max sequence length allocated for *)
       procedure attentionForward(const dst, src : TMemoryBlock;
-                          const block : TBlockZi; const pos_ids : Plongint;
-                          const mask : PLongint; const seq : longint);
+                          const block : TBlockZi; const pos_ids : TArray<longint>;
+                          const mask : TMemoryBlock{PLongint}; const seq : longint);
       procedure ffnForward(const dst, src:TMemoryBlock; const block:TBlockZi; const seq:longint);
       procedure blockForward(const dst : TMemoryBlock; const block : TBlockZi;
-                              const pos_ids:PLongint; const mask:PLongint;
+                              const pos_ids:TArray<longint>; const mask:TMemoryBlock{PLongint};
                               const t_emb:TMemoryBlock; const seq:longint);
       procedure preComputeRope();
       procedure finalComputeScale(const scale, t_emb:TMemoryBlock);
       procedure finalForward(const dst, src, t_emb:TMemoryBlock; const seq: longint);
       function forward(const latent : TMemoryBlock; const latent_h, latent_w:longint; const timestep : QNNFloat; const cap_feats: TMemoryBlock; const cap_seq_len:longint):TMemoryBlock;
-      procedure applyRope(const dst:PQNNFloat; const pos_ids:PLongint; const seq, n_heads:longint);
+      procedure applyRope(const dst:PQNNFloat; const pos_ids:TArray<longint>; const seq, n_heads:longint);
       procedure timeStepEmbed(const dst:TMemoryBlock; const t:QNNFloat);
       function sampleEuler(const z:TMemoryBlock; const batch{, channels}, h, w, patch_size:longint; const cap_feats:TMemoryBlock;const cap_seq:longint; const schedule:PQNNFloat; const num_steps:longint; const progress_callback:TStepCallback = nil):TMemoryBlock;
       procedure load(const modelDir: string; const adim, an_heads, an_layers, an_refiner, acap_feat_dim, ain_channels, apatch_size: longint; const arope_theta: QNNFloat; const aAxes_dims: Plongint; const aUseMMAP:boolean = true);
@@ -837,9 +837,9 @@ begin
   final_proj_weight := sf_files.getTensorDataMemBlock('proj_out.weight', use_mmap);
   if use_bf16 then
       final_proj_weight_bf16 := sf_files.getTensorDataMemBlockBF16('proj_out.weight', use_mmap);
-  rope_freqs := TSingles.Create([max_seq_len , head_dim], 'FLUX_LOAD_ROPE_FREQS');
-  if rope_freqs.isAssigned() then
-      QNNComputeRoPE(rope_freqs, max_seq_len, head_dim, rope_theta);
+  //rope_freqs := TSingles.Create([max_seq_len , head_dim], 'FLUX_LOAD_ROPE_FREQS');
+  //if rope_freqs.isAssigned() then
+  //    QNNComputeRoPE(rope_freqs, max_seq_len, head_dim, rope_theta);
 
   (* Small constant-size buffers - always allocate *)
   t_emb_silu     := TSingles.Create([hidden_size    ], 'FLUX_LOAD_t_emb_silu');
@@ -951,7 +951,7 @@ begin
     final_norm_weight.free;
     final_proj_weight.free;
     final_proj_weight_bf16.free;
-    rope_freqs.free;
+    //rope_freqs.free;
     img_hidden.free;
     txt_hidden.free;
     work1.free;
@@ -1033,7 +1033,7 @@ begin
     cached_ref_h := patch_h;
     cached_ref_w := patch_w;
     cached_ref_t_offset := t_offset;
-    QNNComputeRoPE2DOffset(cached_ref_rope_cos, cached_ref_rope_sin, patch_h, patch_w, axisDim, rope_theta, t_offset);
+    QNNComputeRoPE2D(cached_ref_rope_cos, cached_ref_rope_sin, patch_h, patch_w, axisDim, rope_theta, t_offset);
     cosOut := cached_ref_rope_cos;
     sinOut := cached_ref_rope_sin
 end;
@@ -1198,14 +1198,15 @@ begin
   headDim := head_dim;
   hidden := num_heads * head_dim;  //but we use self.hidden_size
   scale := 1/sqrt(head_dim);
-  scores := attn_scores; // because unlice FPC delphi does not capture Self in lambda referenced procedures
+  scores := attn_scores; // because unlike FPC, delphi does not capture Self in lambda referenced procedures
   if not isUsingBlas then
-    QNNFlashAttention(dst, Q, K, V, num_heads, seq, seq, head_dim, scale{1/sqrt(head_dim)})
+    QNNFlashAttention(dst, Q, K, V, 1, num_heads, seq, seq, head_dim, scale{1/sqrt(head_dim)})
   else
   {$ifdef _USE_MULTITHREADING}       // CAUTION : do not multithread
     mp.&for(worker, 0, num_heads-1) ;
   {$else}
-    worker(0, num_heads-1, nil);
+    //worker(0, num_heads-1, nil);
+    QNNAttention(dst, Q, K, V, 1, num_heads, seq, seq, head_dim, scale{1/sqrt(head_dim)})
   {$endif}
 
 
@@ -1298,13 +1299,15 @@ begin
   QNNCopy(attn_cat_v + txt_seq*hidden, img_V, img_seq*hidden);
 
   if not isUsingBlas then begin
-    QNNFlashAttention(img_out, img_q, attn_cat_k, attn_cat_v, num_heads, img_seq, totalSeq, head_dim, scale);
-    QNNFlashAttention(txt_out, txt_q, attn_cat_k, attn_cat_v, num_heads, txt_seq, totalSeq, head_dim, scale);
+    QNNFlashAttention(img_out, img_q, attn_cat_k, attn_cat_v, 1, num_heads, img_seq, totalSeq, head_dim{, scale});
+    QNNFlashAttention(txt_out, txt_q, attn_cat_k, attn_cat_v, 1, num_heads, txt_seq, totalSeq, head_dim{, scale});
   end else begin
   {$ifdef _USE_MULTITHREADING}    // CAUTION : do not multithread
     mp.&for(worker, 0, num_heads-1);
   {$else}
-    worker(0, num_heads-1, nil)
+    //worker(0, num_heads-1, nil)
+    QNNAttention(img_out, img_q, attn_cat_k, attn_cat_v, 1, num_heads, img_seq, totalSeq, head_dim{, scale});
+    QNNAttention(txt_out, txt_q, attn_cat_k, attn_cat_v, 1, num_heads, txt_seq, totalSeq, head_dim{, scale});
   {$endif}
   end
 
@@ -1328,8 +1331,8 @@ begin
   //else
   //  QNNLinearNoBias(ffn_up,      x, up_weight     , seq, hidden, mlpHidden);
 
-  QNNLINEAR_BF16_OR_F32(ffn_gate, x, gate_weight, gate_weight_bf16, seq, hidden, mlpHidden);
-  QNNLINEAR_BF16_OR_F32(ffn_up  , x, up_weight  , up_weight_bf16  , seq, hidden, mlpHidden);
+  QNNLinearNoBias(ffn_gate, x, gate_weight, seq, hidden, mlpHidden);
+  QNNLinearNoBias(ffn_up  , x, up_weight  , seq, hidden, mlpHidden);
 
   QNNSiluMul(ffn_gate, ffn_up, seq*mlp_hidden);
 
@@ -1338,7 +1341,7 @@ begin
   //else
   //  QNNLinearNoBias(dst, ffn_gate     , down_weight     , seq, mlpHidden, hidden)
 
-  QNNLINEAR_BF16_OR_F32(dst, ffn_gate, down_weight, down_weight_bf16, seq, mlpHidden, hidden)
+  QNNLinearNoBias(dst, ffn_gate, down_weight, seq, mlpHidden, hidden)
 
 end;
 
@@ -1399,27 +1402,27 @@ begin
 
   QNNAdaLN(img_norm, img_hidden, img_shift1, img_scale1, img_seq, hidden_size);
 
-  QNNLINEAR_BF16_OR_F32(img_q, img_norm, block.img_q_weight, block.img_q_weight_bf16, img_seq, hidden_size, hidden_size);
-  QNNLINEAR_BF16_OR_F32(img_k, img_norm, block.img_k_weight, block.img_k_weight_bf16, img_seq, hidden_size, hidden_size);
-  QNNLINEAR_BF16_OR_F32(img_v, img_norm, block.img_v_weight, block.img_v_weight_bf16, img_seq, hidden_size, hidden_size);
+  QNNLINEARNoBias(img_q, img_norm, block.img_q_weight, img_seq, hidden_size, hidden_size);
+  QNNLINEARNoBias(img_k, img_norm, block.img_k_weight, img_seq, hidden_size, hidden_size);
+  QNNLINEARNoBias(img_v, img_norm, block.img_v_weight, img_seq, hidden_size, hidden_size);
   QNNQKRMSNorm(img_q, img_k, block.img_norm_q_weight, block.img_norm_k_weight, img_seq, num_heads, head_dim);
 
-  QNNApplyRoPE2D(img_q, img_rope_cos, img_rope_sin, img_seq, num_heads, head_dim, AXISDIM);
-  QNNApplyRoPE2D(img_k, img_rope_cos, img_rope_sin, img_seq, num_heads, head_dim, AXISDIM);
+  QNNApplyRoPE2D(img_q, img_rope_cos, img_rope_sin, img_seq, num_heads, head_dim{, AXISDIM});
+  QNNApplyRoPE2D(img_k, img_rope_cos, img_rope_sin, img_seq, num_heads, head_dim{, AXISDIM});
 //printStat(txt_hidden, img_seq*hidden_size);
   QNNAdaLN(txt_norm, txt_hidden, txt_shift1, txt_scale1, txt_seq, hidden_size);
 //printStat(txt_norm, img_seq*hidden_size);
-  QNNLINEAR_BF16_OR_F32(txt_q, txt_norm, block.txt_q_weight, block.txt_q_weight_bf16, txt_seq, hidden_size, hidden_size);
-  QNNLINEAR_BF16_OR_F32(txt_k, txt_norm, block.txt_k_weight, block.txt_k_weight_bf16, txt_seq, hidden_size, hidden_size);
-  QNNLINEAR_BF16_OR_F32(txt_v, txt_norm, block.txt_v_weight, block.txt_v_weight_bf16, txt_seq, hidden_size, hidden_size);
+  QNNLINEARNoBias(txt_q, txt_norm, block.txt_q_weight, txt_seq, hidden_size, hidden_size);
+  QNNLINEARNoBias(txt_k, txt_norm, block.txt_k_weight, txt_seq, hidden_size, hidden_size);
+  QNNLINEARNoBias(txt_v, txt_norm, block.txt_v_weight, txt_seq, hidden_size, hidden_size);
   QNNQKRMSNorm(txt_q, txt_k, block.txt_norm_q_weight, block.txt_norm_k_weight, txt_seq, num_heads, head_dim);
 
 //printStat(txt_q, txt_seq * hidden_size);
 //printStat(txt_k, txt_seq * hidden_size);
 //printStat(txt_v, txt_seq * hidden_size);
 
-  QNNApplyRoPE2D(txt_q, txt_rope_cos, txt_rope_sin, txt_seq, num_heads, head_dim, AXISDIM);
-  QNNApplyRoPE2D(txt_k, txt_rope_cos, txt_rope_sin, txt_seq, num_heads, head_dim, AXISDIM);
+  QNNApplyRoPE2D(txt_q, txt_rope_cos, txt_rope_sin, txt_seq, num_heads, head_dim{, AXISDIM});
+  QNNApplyRoPE2D(txt_k, txt_rope_cos, txt_rope_sin, txt_seq, num_heads, head_dim{, AXISDIM});
 
 
 //printStat(txt_q, txt_seq * hidden_size);
@@ -1431,8 +1434,8 @@ begin
   img_proj := work1;
   txt_proj := img_proj + img_seq*hidden_size;
 
-  QNNLINEAR_BF16_OR_F32(img_proj, double_img_attn_out, block.img_proj_weight, block.img_proj_weight_bf16, img_seq, hidden_size, hidden_size);
-  QNNLINEAR_BF16_OR_F32(txt_proj, double_txt_attn_out, block.txt_proj_weight, block.txt_proj_weight_bf16, txt_seq, hidden_size, hidden_size);
+  QNNLINEARNoBias(img_proj, double_img_attn_out, block.img_proj_weight, img_seq, hidden_size, hidden_size);
+  QNNLINEARNoBias(txt_proj, double_txt_attn_out, block.txt_proj_weight, txt_seq, hidden_size, hidden_size);
 
   QNNGatedAdd(img_hidden, img_gate1, img_proj, img_seq, hidden_size);
   QNNGatedAdd(txt_hidden, txt_gate1, txt_proj, txt_seq, hidden_size);
@@ -1500,7 +1503,7 @@ begin
     QNNAdaLN(norm, hidden, shift, scale, seq, hidden_size);
     fused_out := work2;
     block := @single_blocks[blockIdx];
-    QNNLINEAR_BF16_OR_F32(fused_out, norm, block.qkv_mlp_weight, block.qkv_mlp_weight_bf16, seq, hidden_size, fused_dim);
+    QNNLinearNoBias(fused_out, norm, block.qkv_mlp_weight, seq, hidden_size, fused_dim);
 
     for s := 0 to seq -1 do begin
         row := fused_out + s*fused_dim;
@@ -1512,12 +1515,12 @@ begin
     end;
     QNNQKRMSNorm(single_q, single_k, block.norm_q_weight, block.norm_k_weight, seq, num_heads, head_dim);
     txt_seq := img_offset;
-    QNNApplyRoPE2D(single_q, txt_rope_cos, txt_rope_sin, txt_seq, num_heads, head_dim, AXIS_DIM);
-    QNNApplyRoPE2D(single_k, txt_rope_cos, txt_rope_sin, txt_seq, num_heads, head_dim, AXIS_DIM);
+    QNNApplyRoPE2D(single_q, txt_rope_cos, txt_rope_sin, txt_seq, num_heads, head_dim{, AXIS_DIM});
+    QNNApplyRoPE2D(single_k, txt_rope_cos, txt_rope_sin, txt_seq, num_heads, head_dim{, AXIS_DIM});
     img_q := single_q+img_offset * hidden_size;
     img_k := single_k+img_offset * hidden_size;
-    QNNApplyRoPE2D(img_q, img_rope_cos, img_rope_sin, img_seq, num_heads, head_dim, AXIS_DIM);
-    QNNApplyRoPE2D(img_k, img_rope_cos, img_rope_sin, img_seq, num_heads, head_dim, AXIS_DIM);
+    QNNApplyRoPE2D(img_q, img_rope_cos, img_rope_sin, img_seq, num_heads, head_dim{, AXIS_DIM});
+    QNNApplyRoPE2D(img_k, img_rope_cos, img_rope_sin, img_seq, num_heads, head_dim{, AXIS_DIM});
     multiHeadForward(single_attn_out, single_q, single_k, single_v, seq);
     QNNSiluMul(single_mlp_gate, single_mlp_up, seq*mlp_hidden);
     for s := 0 to seq -1 do begin
@@ -1525,7 +1528,7 @@ begin
         QNNCopy(single_concat + s*(hidden_size+mlp_hidden) + hidden_size, single_mlp_gate + s*mlp_hidden , mlp_hidden )
     end;
     proj_out := work1;
-    QNNLINEAR_BF16_OR_F32(proj_out, single_concat, block.proj_mlp_weight, block.proj_mlp_weight_bf16, seq, hidden_size+mlp_hidden, hidden_size);
+    QNNLinearNoBias(proj_out, single_concat, block.proj_mlp_weight, seq, hidden_size+mlp_hidden, hidden_size);
     QNNGatedAdd(hidden, gate, proj_out, seq, hidden_size)
 end;
 
@@ -1560,10 +1563,10 @@ begin
     //        img_transposed[pos*latent_channels + c] := img_latent[c*img_seq + pos];
     QNNMatTranspose(img_transposed, img_latent, latent_channels, img_seq);
 
-    QNNLINEAR_BF16_OR_F32(img_hidden, img_transposed, img_in_weight, img_in_weight_bf16, img_seq, latent_channels, hidden_size);
+    QNNLINEARNoBias(img_hidden, img_transposed, img_in_weight, img_seq, latent_channels, hidden_size);
     img_transposed.free;
 
-    QNNLINEAR_BF16_OR_F32(txt_hidden, txt_emb, txt_in_weight, txt_in_weight_bf16, txt_seq, text_dim, hidden_size);
+    QNNLINEARNoBias(txt_hidden, txt_emb, txt_in_weight, txt_seq, text_dim, hidden_size);
 //printStat(txt_emb, txt_seq*hidden_size);
 //printStat(txt_hidden, txt_seq*hidden_size);
 
@@ -1621,7 +1624,7 @@ begin
     final_norm := work1;
     QNNAdaLN(final_norm, img_hidden, final_shift, final_scale, img_seq, hidden_size, -6);
     output_nlc := TMemoryBlock.create([img_seq, latent_channels], 'FLUX_FW_OUT_NLC');
-    QNNLINEAR_BF16_OR_F32(output_nlc, final_norm, final_proj_weight, final_proj_weight_bf16, img_seq, hidden_size, latent_channels);
+    QNNLinearNoBias(output_nlc, final_norm, final_proj_weight, img_seq, hidden_size, latent_channels);
     result := TMemoryBlock.Create([img_seq, latent_channels], 'FLUX_FW_RESULT');
     //for pos := 0 to img_seq -1 do
     //    for c := 0 to latent_channels -1 do
@@ -1678,9 +1681,9 @@ begin
 
 
     combined_hidden := TMemoryBlock.Create([combined_img_seq, hidden_size], 'FLUX_FW_COMBINED_HIDDEN');
-    QNNLINEAR_BF16_OR_F32(combined_hidden, combined_transposed, img_in_weight, img_in_weight_bf16, combined_img_seq, latent_channels, hidden_size);
+    QNNLINEARNoBias(combined_hidden, combined_transposed, img_in_weight, combined_img_seq, latent_channels, hidden_size);
     combined_transposed.free;
-    QNNLINEAR_BF16_OR_F32(txt_hidden, txt_emb, txt_in_weight, txt_in_weight_bf16, txt_seq, text_dim, hidden_size);
+    QNNLINEARNoBias(txt_hidden, txt_emb, txt_in_weight, txt_seq, text_dim, hidden_size);
     double_mod_size := hidden_size * 6;
 
     QNNSilu(t_emb_silu, t_emb, hidden_size);
@@ -1730,7 +1733,7 @@ begin
     QNNAdaLN(final_norm, img_hidden, final_shift, final_scale, img_seq, hidden_size, -6);
     img_hidden.free;
     output_nlc := TMemoryBlock.create([img_seq, latent_channels], 'FLUX_FW_OUTPUT_NLC');
-    QNNLINEAR_BF16_OR_F32(output_nlc, final_norm, final_proj_weight, final_proj_weight_bf16, img_seq, hidden_size, latent_channels);
+    QNNLinearNoBias(output_nlc, final_norm, final_proj_weight, img_seq, hidden_size, latent_channels);
     result := TMemoryBlock.create([img_seq, latent_channels], 'FLUX_FW_RESULT');
     //output_nlc_ptr := output_nlc;
     //result_ptr := result;
@@ -1780,7 +1783,7 @@ begin
     QNNComputeRoPE2D(combined_rope_cos, combined_rope_sin, img_h, img_w, axis_dim, rope_theta);
     rope_offset := img_seq * axis_dim * 4;
     for r := 0 to high(refs) do begin
-        QNNComputeRoPE2DOffset(combined_rope_cos + rope_offset, combined_rope_sin + rope_offset, refs[r].h, refs[r].w, axis_dim, rope_theta, refs[r].t_offset);
+        QNNComputeRoPE2D(combined_rope_cos + rope_offset, combined_rope_sin + rope_offset, refs[r].h, refs[r].w, axis_dim, rope_theta, refs[r].t_offset);
         inc(rope_offset, refs[r].h*refs[r].w * axis_dim * 4)
     end;
 
@@ -1804,9 +1807,9 @@ begin
             //trans_offset := trans_offset + ref_seq
         end;
     combined_hidden := TMemoryBlock.Create([combined_img_seq, hidden_size], 'FLUX_FW_COMBINED_HIDDEN');
-    QNNLINEAR_BF16_OR_F32(combined_hidden, combined_transposed, img_in_weight, img_in_weight_bf16, combined_img_seq, latent_channels, hidden_size);
+    QNNLinearNoBias(combined_hidden, combined_transposed, img_in_weight, combined_img_seq, latent_channels, hidden_size);
     combined_transposed.free;
-    QNNLINEAR_BF16_OR_F32(txt_hidden, txt_emb, txt_in_weight, txt_in_weight_bf16, txt_seq, text_dim, hidden_size);
+    QNNLinearNoBias(txt_hidden, txt_emb, txt_in_weight, txt_seq, text_dim, hidden_size);
     double_mod_size := hidden_size * 6;
     QNNSilu(t_emb_silu, t_emb, hidden_size);
     //for j := 0 to hidden_size -1 do
@@ -1859,7 +1862,7 @@ begin
     QNNAdaLN(final_norm, img_hidden, final_shift, final_scale, img_seq, hidden_size);
     img_hidden.free;
     output_nlc := TMemoryBlock.Create([img_seq, latent_channels], 'FLUX_FW_OUTPUT_NLC');
-    QNNLINEAR_BF16_OR_F32(output_nlc, final_norm, final_proj_weight, final_proj_weight_bf16, img_seq, hidden_size, latent_channels);
+    QNNLinearNoBias(output_nlc, final_norm, final_proj_weight, img_seq, hidden_size, latent_channels);
     result := TMemoryBlock.Create([img_seq, latent_channels], 'FLUX_FW_RESULT');
     //result_ptr := result;
     //output_nlc_ptr := output_nlc;
@@ -2203,8 +2206,8 @@ begin
 end;
 
 procedure TTransformerZI.attentionForward(const dst, src: TMemoryBlock;
-  const block: TBlockZi; const pos_ids: Plongint; const mask: PLongint;
-  const seq: longint);
+  const block: TBlockZi; const pos_ids: TArray<longint>;
+  const mask: TMemoryBlock; const seq: longint);
 var
   Q, K, V, attn_out
     {, qi, kj, oi, vj}: TMemoryBlock;
@@ -2253,7 +2256,7 @@ begin
         cblas_gemm(CblasRowMajor, CblasNoTrans, CblasTrans, seq, seq, head_dim, scale, Q + h*head_dim, dim, K + h*head_dim, dim, 0, scores, seq);
 
         (* Apply mask: set padding positions to -inf *)
-        if assigned(mask) then
+        if mask.isAssigned() then
             QNNMaskFill(scores, mask, Single.NegativeInfinity, seq, seq);
             //for i := 0 to seq-1 do
             //    for j := 0 to seq-1 do
@@ -2303,8 +2306,8 @@ begin
 end;
 
 procedure TTransformerZI.blockForward(const dst: TMemoryBlock;
-  const block: TBlockZi; const pos_ids: PLongint; const mask: PLongint;
-  const t_emb: TMemoryBlock; const seq: longint);
+  const block: TBlockZi; const pos_ids: TArray<longint>;
+  const mask: TMemoryBlock; const t_emb: TMemoryBlock; const seq: longint);
 var
     _mod: array[0..4 * {dim}3840-1 ] of QNNFloat;
     modMem: TMemoryBlock;
@@ -2339,9 +2342,9 @@ begin
             //        gate_mlp[i] := tanh(gate_mlp[i])
             //    end;
             QNNBiasInplace(scale_msa, 1.0, dim);
-            QNNTanh(gate_msa, dim);
+            QNNTanhInplace(gate_msa, dim);
             QNNBiasInplace(scale_mlp, 1.0, dim);
-            QNNTanh(gate_mlp, dim);
+            QNNTanhInplace(gate_mlp, dim);
             QNNRMSNormRows(norm_out, dst, block.attn_norm1, seq, dim);
 
             for s := 0 to seq -1 do
@@ -2441,17 +2444,20 @@ begin
 
     (* LayerNorm (no affine) -> scale *)
     normed := TMemoryBlock.Create([seq, dim], 'ZI_FINAL_NORMED');
-    for s := 0 to seq-1 do begin
-        //xr := src + s * dim;
-        //nr := normed + s * dim;
 
-        (* Compute mean and variance *)
-        //mean := QNNMean(dim, xr);
-        //variance := QNNVariance(dim, xr, mean);
-        //inv_std = 1.0 / sqrt(variance + 1e-6); (* Final LayerNorm uses 1e-6 *)
-        //QNNFusedBiasMulScale(nr, xr, scale, -mean, inv_std, dim);
-        QNNNorm(dim, normed + s*dim, src + s*dim, scale)
-    end;
+    //for s := 0 to seq-1 do begin
+    //    //xr := src + s * dim;
+    //    //nr := normed + s * dim;
+    //
+    //    (* Compute mean and variance *)
+    //    //mean := QNNMean(dim, xr);
+    //    //variance := QNNVariance(dim, xr, mean);
+    //    //inv_std = 1.0 / sqrt(variance + 1e-6); (* Final LayerNorm uses 1e-6 *)
+    //    //QNNFusedBiasMulScale(nr, xr, scale, -mean, inv_std, dim);
+    //    QNNNorm(dim, normed + s*dim, src + s*dim, scale)
+    //end;
+
+    QNNNormRows(normed, src, scale, seq, dim);
 
     (* Linear projection: dim -> out_dim *)
     QNNMatMulNT(dst, normed, final_layer.linear_weight, seq, dim, out_dim);
@@ -2670,7 +2676,7 @@ begin
     (* 5. Noise refiner: image-only self-attention with modulation *)
     for i := 0 to n_refiner-1 do begin
         //noise_refiner[i].load(sf_files, format('noise_refiner.%d', [i]), true, useMMap);
-        blockForward(img_emb, noise_refiner[i], pointer(img_pos), nil, t_embMem, img_padded);
+        blockForward(img_emb, noise_refiner[i], img_pos, nil, t_embMem, img_padded);
         //noise_refiner[i].free;
         if assigned(substep_callback) then
             substep_callback(SUBSTEP_DOUBLE_BLOCK, i, refiner_total);
@@ -2679,7 +2685,7 @@ begin
     (* 6. Context refiner: caption-only self-attention without modulation *)
     for i := 0 to n_refiner-1 do begin
         //context_refiner[i].load(sf_files, format('context_refiner.%d', [i]), false, useMMap);
-        blockForward(cap_emb, context_refiner[i], pointer(cap_pos), nil, default(TMemoryBlock), cap_padded);
+        blockForward(cap_emb, context_refiner[i], cap_pos, nil, default(TMemoryBlock), cap_padded);
         //context_refiner[i].free();
         if assigned(substep_callback) then
             substep_callback(SUBSTEP_DOUBLE_BLOCK, n_refiner + i, refiner_total);
@@ -2700,7 +2706,7 @@ begin
     (* 8. Main transformer layers *)
     for i := 0 to n_layers-1 do begin
         //layers[i].load(sf_files, format('layers.%d', [i]), true, useMMap);
-        blockForward(unified, layers[i], pointer(unified_pos), nil, t_embMem, unified_seq);
+        blockForward(unified, layers[i], unified_pos, nil, t_embMem, unified_seq);
         //layers[i].free();
         if assigned(substep_callback) then
             substep_callback(SUBSTEP_SINGLE_BLOCK, i, n_layers);
@@ -2732,13 +2738,13 @@ begin
     final_out.free();
 end;
 
-procedure TTransformerZI.applyRope(const dst: PQNNFloat;
-  const pos_ids: PLongint; const seq, n_heads: longint);
+procedure TTransformerZI.applyRope(const dst: PQNNFloat; const pos_ids: TArray<longint>; const seq, n_heads: longint);
 var
   offset, d, half_d, s, pos, h, i, ax : longint;
   cos_tab, sin_tab, head, ropeCos, ropeSin : PQNNFloat;
   x0, x1, c, sn :QNNFloat;
 begin
+  assert(length(pos_ids)=seq*3, 'applyRope : pos_id length must equal seq x 3');
   offset := 0;
 
   for ax := 0 to 3-1 do begin

@@ -1,0 +1,27 @@
+#version 450
+#include "ntypes.glsl"
+
+layout(local_size_x = LOCAL_THREADS) in;
+
+layout (push_constant) uniform Params{ 
+	uint N;
+	uint srcOffset;
+	uint dstOffset;
+	float scalar;
+	float bias;
+};
+
+layout (binding = 0)           buffer ABuffer { nfloat src[]; };
+layout (binding = 1)           buffer BBuffer { nfloat dst[]; };
+
+
+void main(){
+  //uint w = blockDim.y * gridDim.y;
+  uint y = gl_GlobalInvocationID.x;
+  //uint x = blockDim.y * blockIdx.y + threadIdx.y;
+  if (y>=N) return;
+  //uint idx = y*w + x;
+  //dst[idx] = mad(src[idx], scalar, bias);
+  //dst[idx] = src[idx]*scalar + bias;
+  dst[y + dstOffset] = nfloat(src[y + srcOffset]*scalar + bias);
+}

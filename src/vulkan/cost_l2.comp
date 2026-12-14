@@ -1,0 +1,23 @@
+#version 450
+#include "ntypes.glsl"
+
+layout (local_size_x = LOCAL_THREADS) in;
+
+layout (push_constant) uniform Params{ 
+  uint N; 
+};
+
+layout (binding = 0)           buffer ABuffer { nfloat pred[];  };
+layout (binding = 1)           buffer BBuffer { nfloat truth[]; };
+layout (binding = 2)           buffer CBuffer { nfloat delta[]; };
+layout (binding = 3)           buffer DBuffer { nfloat error[]; };
+
+/* NN op */
+void main(){
+  uint i = gl_GlobalInvocationID.x;
+  if (i>=N) return;
+  nfloat r = truth[i] - pred[i];
+  delta[i] = r ;
+  error[i] = r*r;
+
+}

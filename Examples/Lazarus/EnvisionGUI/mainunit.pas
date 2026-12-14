@@ -12,9 +12,9 @@ unit mainUnit;
 interface
 
 uses
-  Classes, SysUtils, Types, LCLType, Forms, Controls, Graphics, Dialogs, ExtCtrls, StdCtrls,
+  Classes, SysUtils, Types, LCLType, LMessages, Forms, Controls, Graphics, Dialogs, ExtCtrls, StdCtrls,
   Buttons, ComCtrls, Spin, ExtDlgs, Menus, quicknn_transformers,
-  quicknn_common, quicknn_vae, quicknn_flux, quicknn_zimage, quicknn_downloader, LMessages;
+  quicknn_common, quicknn_vae, quicknn_flux, quicknn_zimage, quicknn_downloader, quicknn_vulkan;
 
 type
 
@@ -301,6 +301,7 @@ type
     memoNegPrompt: TMemo;
     MenuItem1: TMenuItem;
     MenuItem2: TMenuItem;
+    mnuDL3: TMenuItem;
     mnuDLOpenBLAS: TMenuItem;
     mnuDL1: TMenuItem;
     mnuDL2: TMenuItem;
@@ -338,8 +339,6 @@ type
     procedure btnLoadPicMouseEnter(Sender: TObject);
     procedure btnLoadPicMouseLeave(Sender: TObject);
     procedure Image1DblClick(Sender: TObject);
-    procedure Image1MouseMove(Sender: TObject; Shift: TShiftState; X, Y: Integer
-      );
     procedure Label10Click(Sender: TObject);
     procedure lblMoreClick(Sender: TObject);
     procedure lblMoreMouseEnter(Sender: TObject);
@@ -348,6 +347,7 @@ type
     procedure MenuItem2Click(Sender: TObject);
     procedure mnuDL1Click(Sender: TObject);
     procedure mnuDL2Click(Sender: TObject);
+    procedure mnuDL3Click(Sender: TObject);
     procedure mnuDLOpenBLASClick(Sender: TObject);
     procedure Timer1Timer(Sender: TObject);
   private
@@ -396,7 +396,8 @@ const
   DWMWA_REDIRECTIONBITMAP_ALPHA = 39;
   DWMWA_BORDER_MARGINS = 40;
   DWMWA_SYSTEMBACKDROP_TYPE = 38;
-
+  DWMWA_BORDER_COLOR    = 34;
+  DWMWA_CAPTION_COLOR   = 35;
 
   DWMSBT_AUTO = 0;
   DWMSBT_NONE = 1;
@@ -1238,9 +1239,13 @@ begin
 end;
 
 procedure THSEdit.FOnListClick(sender: TObject);
+type TVec3 = array[0..2] of single;
+  TRecc = record a:TVec3; b: integer end;
+const some_array: Tarray<integer> = [1,2,3,4];
+      ome_rec : TRecc = (a:(2,3,4); b: 10);
 begin
   FList.Hide;
-end;
+end;                            {$N}
 
 procedure THSEdit.FOnListKeyDown(sender: TObject; var key: word;
   shift: TShiftState);
@@ -1935,21 +1940,15 @@ begin
     btnLoadPicClick(btnLoadPic);
 end;
 
-procedure TMainForm.Image1MouseMove(Sender: TObject; Shift: TShiftState; X,
-  Y: Integer);
-begin
-
-end;
-
 var model:TQNNDownloader;
 procedure TMainForm.Label10Click(Sender: TObject);
 //var model:TQNNDownloader;
 begin
   //model := TQNNDownloader.Create(BLF_NAME_SPACE, FLUX2_KLEIN_4B_DISTILLED_REPO_NAME, FLUX2_KLAIN_4B_REPO_PATHS, FLUX2_KLEIN_4B_REPO_FILES);
-  //if Assigned(model.FHttp) then begin
-  //  //model.FHttp.FHTTP.Terminate;
-  //end;
-  //pnlDL.Hide;
+  if Assigned(model.FHttp) then begin
+    model.FHttp.FHTTP.Terminate;
+  end;
+  pnlDL.Hide;
 end;
 
 procedure TMainForm.lblMoreClick(Sender: TObject);
@@ -2020,6 +2019,28 @@ begin
     pnlDL.Hide;
   end;
 
+end;
+
+procedure TMainForm.mnuDL3Click(Sender: TObject);
+begin
+  try
+    model := TQNNDownloader.Create(
+      BLF_NAME_SPACE,
+      FLUX2_KLEIN_9B_DISTILLED_REPO_NAME,
+      FLUX2_KLAIN_9B_REPO_PATHS,
+      FLUX2_KLEIN_9B_REPO_FILES
+    );
+    subDL.Position:=0;
+    totalDL.Position:=0;
+    pnlDL.Show;
+    Application.ProcessMessages;
+    model.OnProgress:=OnDownload;
+    model.api_key := sysutils.GetEnvironmentVariable('HF_TOKEN');
+    model.download(appPath+MODELS_DIR);
+    model.Free();
+  finally
+    pnlDL.Hide;
+  end;
 end;
 
 procedure TMainForm.mnuDLOpenBLASClick(Sender: TObject);

@@ -1,0 +1,43 @@
+#version 450
+#include "ntypes.glsl"
+
+layout(local_size_x = LOCAL_THREADS) in;
+
+layout (push_constant) uniform Params{ 
+  uint N;
+  uint blocksize;
+  uint batch;
+  uint offset;
+};
+
+layout (binding = 0)           buffer ABuffer { nfloat src[]; };
+layout (binding = 1)           buffer BBuffer { nfloat means[]; };
+layout (binding = 2)           buffer CBuffer { nfloat vars[]; };
+
+shared nfloat local[LOCAL_SIZE];
+
+nfloat sqr(const nfloat x) { return x*x; }
+
+void main(){
+
+    uint id = gl_LocalInvocationID.x;
+    local[id] = nfloat(0);                                                            
+    uint filt = gl_WorkGroupID.x;
+    uint i, j;                                                                          
+    for(j = 0; j < batch; ++j){
+        for(i = offset; i < blocksize+offset; i += LOCAL_SIZE){
+            uint index = j*blocksize*N + filt*blocksize + i + id;
+            //local[id] += (i+id < blocksize) ? pow((src[index] - means[filter]), 2.0f) : 0;
+            local[id] += (i+id < blocksize) ? sqr(src[index] - means[filt]) : nfloat(0);
+        }          
+    }                                                                                   
+    barrier();
+    if(id == 0){                                                                        
+        float variance_tmp = 0;
+        for(i = 0; i < LOCAL_SIZE; ++i){
+            variance_tmp += local[i];
+        }                                                       
+        variance_tmp /= (blocksize * batch - 1);
+        vars[filt] = nfloat(variance_tmp);
+    }      
+}                            

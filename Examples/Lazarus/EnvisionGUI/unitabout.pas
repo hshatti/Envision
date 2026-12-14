@@ -5,7 +5,7 @@ unit unitAbout;
 interface
 
 uses
-  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, StdCtrls, ExtCtrls
+  Classes, SysUtils, Forms, Controls, Graphics, StdCtrls
   {$ifdef MSWINDOWS}
   , ShellApi
   {$else}
@@ -43,7 +43,7 @@ implementation
 { TfrmAbout }
 
 procedure TfrmAbout.Panel1Click(Sender: TObject);
-begin
+begin        EOF();
   Close
 end;
 

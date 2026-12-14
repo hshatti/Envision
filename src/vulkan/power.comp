@@ -1,0 +1,25 @@
+#version 450
+#include "ntypes.glsl"
+
+layout(local_size_x = LOCAL_THREADS) in;
+
+layout (push_constant) uniform Params{ 
+  uint N;
+  uint srcOffset;
+  uint srcStride;
+  float exponent;
+  uint dstOffset;
+  uint dstStride;
+};
+
+layout (binding = 0)           buffer ABuffer { nfloat x[];   };
+layout (binding = 1)           buffer BBuffer { nfloat base[]; };
+layout (binding = 2)           buffer CBuffer { nfloat dst[];  };
+
+
+void main(){
+
+  uint i = gl_GlobalInvocationID.x;
+  if(i>=N) return;
+  dst[i*dstStride + dstOffset] = nfloat(pow(base[i*srcStride + srcOffset], exponent));
+}                            

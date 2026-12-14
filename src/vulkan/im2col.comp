@@ -1,0 +1,61 @@
+#version 450
+#include "ntypes.glsl"
+
+layout(local_size_x =16 , local_size_y = 16, local_size_z = 1) in;
+
+layout (push_constant) uniform Params{ 
+    uint input_h;
+    uint input_w;
+    uint channels;
+    uint output_h; 
+    uint output_w;
+    uint kernel_h; 
+    uint kernel_w;
+    uint pad_h;
+    uint pad_w;
+    uint stride_h;
+    uint stride_w;
+    uint dilation_h;
+    uint dilation_w;
+    uint kernel_flip;
+    uint im_offset;
+    uint col_offset;
+};
+
+layout (binding = 0)           buffer ABuffer { nfloat im_buffer[];  };
+layout (binding = 1)           buffer BBuffer { nfloat col_buffer[]; };
+
+
+void main(){
+  const uint w_id = gl_GlobalInvocationID.x; // image width, max ''output_w''        
+  const uint h_id = gl_GlobalInvocationID.y % output_h; // image height, max ''output_h''
+  const uint c_id = gl_GlobalInvocationID.y / output_h; // input channels                 
+  if (h_id < output_h && w_id < output_w && c_id < channels) {                                            
+    #pragma unroll 8                                                         
+    for (uint kh_id = 0; kh_id < kernel_h; ++kh_id) { // kernel height'#10                                             
+      #pragma unroll 8                                                                                          
+      for (uint kw_id = 0; kw_id < kernel_w; ++kw_id) { // kernel width'#10                                            
+        // Retrieves the input value'#10                                                                               
+        const uint h_index = -pad_h + kh_id * dilation_h + stride_h * h_id;                                        
+        const uint w_index = -pad_w + kw_id * dilation_w + stride_w * w_id;
+        nfloat val;                                                                       
+        if (h_index >= 0 && h_index < input_h &&                                                                   
+            w_index >= 0 && w_index < input_w) {                                     
+          const uint input_index = w_index + input_w * (h_index + input_h * c_id);
+          val = im_buffer[input_index + im_offset];                                                                
+        }                                                                                                         
+        else {                                                                                                     
+          val = nfloat(0);
+        }                                                                        
+        // Sets the output value                                                                                   
+        const uint kernel_index = bool(kernel_flip)                                    
+                               ? kernel_h * kernel_w - kw_id - kernel_w * kh_id - 1
+                               : kw_id + kernel_w * kh_id;                                           
+        const uint patch_index = w_id + output_w * h_id;                                   
+        const uint output_index = patch_index + kernel_index * output_w * output_h +
+                                  c_id * output_w * output_h * kernel_h * kernel_w;                                
+        col_buffer[output_index + col_offset] = val;
+      }                                                                                                            
+    }                                                                                                             
+  }                                                                                                                
+}

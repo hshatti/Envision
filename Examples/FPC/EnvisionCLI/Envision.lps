@@ -8,6 +8,7 @@
       <Unit>
         <Filename Value="Envision.lpr"/>
         <IsPartOfProject Value="True"/>
+        <IsVisibleTab Value="True"/>
         <CursorPos X="12" Y="12"/>
         <UsageCount Value="223"/>
         <Loaded Value="True"/>
@@ -133,13 +134,11 @@
       <Unit>
         <Filename Value="..\..\..\src\ops_avx2.inc"/>
         <IsPartOfProject Value="True"/>
-        <IsVisibleTab Value="True"/>
         <EditorIndex Value="14"/>
-        <TopLine Value="2245"/>
+        <TopLine Value="171"/>
         <CursorPos X="26" Y="2057"/>
         <UsageCount Value="210"/>
         <Loaded Value="True"/>
-        <DefaultSyntaxHighlighter Value="Delphi"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\..\src\ops_avx512_bf16.inc"/>
@@ -239,7 +238,6 @@
         <CursorPos X="3" Y="4726"/>
         <UsageCount Value="100"/>
         <Loaded Value="True"/>
-        <DefaultSyntaxHighlighter Value="Delphi"/>
       </Unit>
       <Unit>
         <Filename Value="..\..\..\src\quicknn_downloader.pas"/>
@@ -365,11 +363,7 @@
       <Define2 Value="USE_AVX2"/>
       <Define3 Value="USE_PROFILING"/>
     </OtherDefines>
-    <JumpHistory HistoryIndex="14">
-      <Position>
-        <Filename Value="..\..\..\src\quicknncpu.pas"/>
-        <Caret Line="4643" Column="44" TopLine="4684"/>
-      </Position>
+    <JumpHistory HistoryIndex="12">
       <Position>
         <Filename Value="..\..\..\src\quicknn_common.pas"/>
         <Caret Line="251" Column="17" TopLine="228"/>
@@ -385,10 +379,6 @@
       <Position>
         <Filename Value="..\..\..\src\quicknncpu.pas"/>
         <Caret Line="4705" Column="44" TopLine="4683"/>
-      </Position>
-      <Position>
-        <Filename Value="..\..\..\src\quicknncpu.pas"/>
-        <Caret Line="1472" Column="11" TopLine="1537"/>
       </Position>
       <Position>
         <Filename Value="..\..\..\src\quicknncpu.pas"/>

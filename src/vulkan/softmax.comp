@@ -1,0 +1,62 @@
+#version 450
+#include "ntypes.glsl"
+
+layout(local_size_x = LOCAL_THREADS) in;
+
+layout (push_constant) uniform Params{ 
+	uint cols;
+	float temp;
+	uint iOffset;
+	uint oOffset;
+};
+
+layout (binding = 0)           buffer ABuffer { nfloat dst[]; };
+layout (binding = 1)           buffer BBuffer { nfloat src[]; };
+
+
+shared float LOCAL_MAX[LOCAL_SIZE];
+void main(){
+  uint id = gl_LocalInvocationID.x;
+  uint row = gl_WorkGroupID.x; 
+  uint rows = gl_NumWorkGroups.x;
+
+  LOCAL_MAX[id] = -INF;
+  for (uint i=0; i<cols; i+=LOCAL_SIZE){
+    uint col = row*cols + id + i;
+    if (id + i>=cols) break;
+    LOCAL_MAX[id] = float(max(LOCAL_MAX[id], float(src[col+iOffset])));
+  }
+  barrier();
+
+  for(uint stride = LOCAL_SIZE/2; stride > 0; stride >>= 1){   
+    if (id < stride) LOCAL_MAX[id] = max(LOCAL_MAX[id], LOCAL_MAX[id + stride]);
+    barrier();                                               
+  }
+
+  float max_val = LOCAL_MAX[0];
+ 
+  LOCAL_MAX[id] = float(0);
+
+  for (uint i=0; i<cols; i+=LOCAL_SIZE){
+    uint col = row*cols + id + i;
+    if (id + i>=cols) break;
+    float x = exp(float(src[col+iOffset] - max_val)/temp);
+    dst[col+oOffset] = nfloat(x);
+    LOCAL_MAX[id] += x;
+  }
+  barrier();
+
+  for(uint stride = LOCAL_SIZE/2; stride > 0; stride >>= 1){   
+    if (id < stride) LOCAL_MAX[id] += LOCAL_MAX[id + stride];
+    barrier();                                               
+  }
+
+  float inv_sum = 1.0/LOCAL_MAX[0];
+  for (uint i=0; i<cols; i+=LOCAL_SIZE){
+    uint col = row*cols + id + i;
+    if (id + i>=cols) break;
+    dst[col+oOffset] = nfloat(float(dst[col+iOffset])*inv_sum);
+  }
+                                                                       
+
+}

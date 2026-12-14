@@ -890,7 +890,6 @@ object MainForm: TMainForm
           Proportional = True
           Stretch = True
           OnDblClick = Image1DblClick
-          OnMouseMove = Image1MouseMove
         end
         object Splitter2: TSplitter
           Left = 451

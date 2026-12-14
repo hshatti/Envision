@@ -2175,9 +2175,9 @@ end;
 initialization
 
 {$ifdef TEST}
-  vk := TQNNVulkan.Create(0);
-  if IsConsole then
-    writeln(vk.VulkanDevice.deviceProperties.properties.deviceName);
+  //vk := TQNNVulkan.Create(0);
+  //if IsConsole then
+  //  writeln(vk.VulkanDevice.deviceProperties.properties.deviceName);
   ////vk.CheckExtention('');
   //
   //writeln(sLineBreak, 'GEMM');
@@ -2219,12 +2219,12 @@ initialization
   //writeln(sLineBreak, 'SiluMul');
   //testSiluMul();
 
-  writeln(sLineBreak, 'ApplyRoPE');
-  testApplyRoPE();
-
-  writeln(sLineBreak, 'ApplyRoPE2D');
-  testApplyRoPE();
-  readln;
+  //writeln(sLineBreak, 'ApplyRoPE');
+  //testApplyRoPE();
+  //
+  //writeln(sLineBreak, 'ApplyRoPE2D');
+  //testApplyRoPE();
+  //readln;
 {$endif}
 
 

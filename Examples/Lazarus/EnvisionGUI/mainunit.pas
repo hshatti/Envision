@@ -339,8 +339,6 @@ type
     procedure btnLoadPicMouseEnter(Sender: TObject);
     procedure btnLoadPicMouseLeave(Sender: TObject);
     procedure Image1DblClick(Sender: TObject);
-    procedure Image1MouseMove(Sender: TObject; Shift: TShiftState; X, Y: Integer
-      );
     procedure Label10Click(Sender: TObject);
     procedure lblMoreClick(Sender: TObject);
     procedure lblMoreMouseEnter(Sender: TObject);
@@ -1942,21 +1940,15 @@ begin
     btnLoadPicClick(btnLoadPic);
 end;
 
-procedure TMainForm.Image1MouseMove(Sender: TObject; Shift: TShiftState; X,
-  Y: Integer);
-begin
-
-end;
-
 var model:TQNNDownloader;
 procedure TMainForm.Label10Click(Sender: TObject);
 //var model:TQNNDownloader;
 begin
   //model := TQNNDownloader.Create(BLF_NAME_SPACE, FLUX2_KLEIN_4B_DISTILLED_REPO_NAME, FLUX2_KLAIN_4B_REPO_PATHS, FLUX2_KLEIN_4B_REPO_FILES);
-  //if Assigned(model.FHttp) then begin
-  //  //model.FHttp.FHTTP.Terminate;
-  //end;
-  //pnlDL.Hide;
+  if Assigned(model.FHttp) then begin
+    model.FHttp.FHTTP.Terminate;
+  end;
+  pnlDL.Hide;
 end;
 
 procedure TMainForm.lblMoreClick(Sender: TObject);

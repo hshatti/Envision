@@ -46,6 +46,7 @@ type
     FSession, FConnect, FRequest : HINTERNET;
     FURI : URL_COMPONENTS;
     FResponseHeaders : TStringList;
+    FRequestHeaders : TStringList;
     FTerminated : boolean;
     class procedure statusCallback(hInterneth: HINTERNET; dwContext: UIntPtr; dwInternetStatus: longword; lpvStatusInformation: pointer; dwStatusInformationLength: longword);static;WINAPI;
   public
@@ -377,7 +378,9 @@ var USER_AGENT : widestring;
 begin
   //USER_AGENT := 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36'; // some chrome version
   FResponseHeaders := TStringList.Create;
+  FRequestHeaders := TStringList.Create;
   FResponseHeaders.NameValueSeparator:=':';
+  FRequestHeaders.NameValueSeparator:=':';
   USER_AGENT  := ApplicationName;
   FSession := WinHttpOpen(
            LPCWSTR(USER_AGENT),
@@ -424,9 +427,6 @@ begin
   FURI.dwExtraInfoLength := DWORD(-1);
   FURI.dwStructSize:=sizeOf(FURI);
   pURL := LPCWSTR(AURL);
-  head := 'Authorization: Bearer '+ bearer ;
-  pHeader := LPCWSTR(head);
-  hdrLen := lstrlenW(pHeader);
   Assert(WinHttpCrackUrl(pURL, wcslen(pURL), 0, @FURI), 'Failed WinHttpCrackUrl ' + WinHttpErrorToStr(GetLastError));
   try
 
@@ -442,8 +442,16 @@ begin
 
     FRequest :=  WinHttpOpenRequest(FConnect, LPCWSTR(AMethod), FURI.lpszUrlPath, nil, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE or WINHTTP_FLAG_NULL_CODEPAGE);
     Assert(assigned(FRequest), 'Failed WinHttpOpenRequest '+WinHttpErrorToStr(GetLastError));
-    hdrLen:=length(pHeader);
-    Assert(WinHttpSendRequest(FRequest, pHeader{WINHTTP_NO_ADDITIONAL_HEADERS}, length(pHeader), WINHTTP_NO_REQUEST_DATA, 0, longword(-1), 0), 'Failed WinHttpSendRequest '+ WinHttpErrorToStr(GetLastError));
+    hdrLen:=0;
+    if trim(bearer)<>'' then begin
+      FRequestHeaders.Values['Authorization']:= 'Bearer '+ bearer ;
+      head := FRequestHeaders.Text;
+      pHeader := LPCWSTR(head);
+      hdrLen:=length(pHeader);
+    end;
+    if hdrLen>0 then
+      assert(WinHttpAddRequestHeaders(FRequest, pHeader, longword(-1), WINHTTP_ADDREQ_FLAG_ADD),'Failed WinHttpAddRequestHeaders'+WinHttpErrorToStr(GetLastError));
+    Assert(WinHttpSendRequest(FRequest,WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0), 'Failed WinHttpSendRequest '+ WinHttpErrorToStr(GetLastError));
     Assert(WinHttpReceiveResponse(FRequest, nil), 'Failed WinHttpReceiveResponse '+ WinHttpErrorToStr(GetLastError));
 
     //_flag := 0;
@@ -458,17 +466,17 @@ begin
 
     if status[1] = '4' then begin// authorization error
       FTerminated := true;
-      assert(false, 'Access restricted!, please provide the correct API key!');
+      assert(false, 'Access restricted!, please provide the correct API key by setting the HF_TOKEN Environment variable with your huggingface key');
     end;
 
     _flag :=0;
     WinHttpQueryHeaders(FRequest, WINHTTP_QUERY_RAW_HEADERS_CRLF, nil, nil , @_flag, WINHTTP_NO_HEADER_INDEX);
-    head := '';
+    //head := '';
     setLength(head, _flag div 2);
     if _flag>0 then begin
       assert(WinHttpQueryHeaders(FRequest, WINHTTP_QUERY_RAW_HEADERS_CRLF, nil, @head[1], @_flag, WINHTTP_NO_HEADER_INDEX), 'WinHttpQueryHeaders ' + WinHttpErrorToStr(getLastError()));
       FResponseHeaders.text := head;
-      ShowMessage(head);
+      //ShowMessage(head);
       if assigned(OnHeaders) then OnHeaders(Self);
     end;
     iContentLength :=0;
@@ -512,6 +520,7 @@ destructor TWinHTTP.Destroy;
 begin
   Assert(WinHttpCloseHandle(FSession), 'Failed WinHTTPCloseSession');
   freeandNil(FResponseHeaders);
+  FreeAndNil(FRequestHeaders);
   inherited Destroy;
 end;
 

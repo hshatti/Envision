@@ -361,8 +361,8 @@ const
   (* Sampling *)
   QNN_MAX_STEPS          = 256     ;
 
-  DEFAULT_DEVICE_TYPES : TArray<TQNNDeviceType> = [dvVULKAN];
-  DEFAULT_DEVICE_INDICIES : TArray<longint> = [1];
+  DEFAULT_DEVICE_TYPES : TArray<TQNNDeviceType> = [dvCPU];
+  DEFAULT_DEVICE_INDICIES : TArray<longint> = [0];
 
 
 //const

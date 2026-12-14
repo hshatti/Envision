@@ -3284,7 +3284,8 @@ begin
   assert(assigned(dst), 'ERROR : [dst] must be assigned!.');
   for r:=0 to dim-1 do
     for c := 0 to dim -1 do
-      if (c>r) or (assigned(mask) and not boolean(mask[c])) then dst[r*dim + c] := val
+      if (c>r) or (assigned(mask) and not boolean(mask[c])) then
+        dst[r*dim + c] := val
 
 end;
 

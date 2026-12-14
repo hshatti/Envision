@@ -5,7 +5,7 @@ unit unitAbout;
 interface
 
 uses
-  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, StdCtrls, ExtCtrls
+  Classes, SysUtils, Forms, Controls, Graphics, StdCtrls
   {$ifdef MSWINDOWS}
   , ShellApi
   {$else}
